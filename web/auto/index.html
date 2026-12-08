@@ -66,6 +66,7 @@ textarea { resize: vertical; min-height: 64px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 @media (max-width: 420px) { .grid { grid-template-columns: minmax(0,1fr); } }
+#grid { min-height: 100vh; align-content: start; }   /* fewer results never shrink the page, so the filters don't jump */
 .car { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; display: grid; align-content: start; min-width: 0; }
 .car.dim { opacity: .55; }
 .gal { position: relative; aspect-ratio: 4 / 3; background: var(--soft); display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -480,6 +481,15 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   $("refresh").onclick = $("refreshTop").onclick = function () { status(); search(true); toast("Refreshed"); };
 
   var searchT = null;
+  // after a filter change, go back to the first results but keep the filter panel exactly where it is on screen
+  function keepFilters() {
+    var a = document.querySelector(".filt"); if (!a || getComputedStyle(a).position !== "sticky") return;
+    var stick = parseFloat(getComputedStyle(a).top) || 0, par = a.parentNode;
+    var natural = par.getBoundingClientRect().top + scrollY + (parseFloat(getComputedStyle(par).paddingTop) || 0) + (parseFloat(getComputedStyle(a).marginTop) || 0);
+    var start = Math.max(0, natural - stick);
+    if (scrollY > start) window.scrollTo({ top: start, behavior: "instant" });
+  }
+  document.querySelector(".filt").addEventListener("input", function () { keepFilters(); });
   document.querySelector(".filt").addEventListener("input", function () { readForm(); clearTimeout(searchT); searchT = setTimeout(function () { search(true); }, 450); });
   $("sort").onchange = function () { search(true); };
 
