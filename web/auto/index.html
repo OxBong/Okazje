@@ -299,6 +299,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <script src="../config.js"></script>
 <script src="../db.js"></script>
 <script src="query.js"></script>
+<script src="auto-checker.js"></script>
 <script src="models.js"></script>
 <script>
 (function () {
@@ -467,8 +468,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '</section>' +
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
-      '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "The site didn\u2019t list more details.") + '</span>') + '</section>';
-    $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description.");
+      '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
+    $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
     $("detOpen").href = c.url; $("detOpen").textContent = "Open on " + c.src;
   }
   function openCar(c) {
@@ -478,6 +479,20 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (r.data) dc = Object.assign(dc, r.data);
       if (dc.descr && dc.photos && dc.photos.length && dc.specs) return drawDet();
       dc.loading = true; drawDet();
+      var app = window.checkerauto, P = window.AutoParse;
+      if (app && app.fetchText && P) return app.fetchText(c.url).then(function (res) {
+        if (!dc || dc.key !== c.key) return;
+        var d = res && res.status === 200 ? P.listingDetails(res.text) : null, up = {};
+        if (d) {
+          if (d.photos && d.photos.length) up.photos = d.photos;
+          if (d.desc) up.descr = d.desc;
+          if (d.specs && Object.keys(d.specs).length) up.specs = d.specs;
+        }
+        dc.loading = false;
+        if (Object.keys(up).length) { Object.assign(dc, up); if (up.photos) c.photos = up.photos; sb.from("cars").update(up).eq("key", c.key).then(function () {}); }
+        else toast("Couldn\u2019t read the listing" + (res && res.status ? " (" + res.status + ")" : ""));
+        drawDet();
+      });
       sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: "details" }).then(function () {});
       var n = 0; dPoll = setInterval(function () {
         sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r2) {

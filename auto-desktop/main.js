@@ -35,6 +35,13 @@ const prefs = () => { try { return Object.assign({ autoUpdate: true }, JSON.pars
 ipcMain.handle("appInfo", () => ({ build: BUILD, autoUpdate: prefs().autoUpdate, platform: process.platform }));
 ipcMain.handle("setAutoUpdate", (_e, on) => { const p = prefs(); p.autoUpdate = !!on; fs.writeFileSync(prefsFile(), JSON.stringify(p)); });
 ipcMain.handle("checkUpdate", () => checkUpdate(true));
+ipcMain.handle("fetchText", async (_e, url) => {
+  if (!/^https:\/\//.test(String(url))) return { status: 0, text: "" };
+  try {
+    const r = await net.fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8" } });
+    return { status: r.status, text: await r.text() };
+  } catch (e) { return { status: 0, text: "", error: String(e && e.message || e) }; }
+});
 ipcMain.handle("openLog", () => shell.openPath(path.join(app.getPath("userData"), "log.txt")));
 let updating = false;
 async function checkUpdate(manual) {
