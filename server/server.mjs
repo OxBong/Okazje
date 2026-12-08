@@ -122,12 +122,13 @@ async function verdict(hit, criteria) {
   return out.length > 2500 ? out.slice(0, 2500) + "..." : out;
 }
 // ---- CheckerAuto: verdict on a used car (photos read one by one) ----
-async function carVerdict(hit, criteria) {
+async function carVerdict(hit, criteria, opts = {}) {
   if (!findClaude()) return null;
   const capFile = path.join(data, "claude-car-count.json"), today = new Date().toISOString().slice(0, 10);
   let cap = { day: today, n: 0 };
   try { const c = JSON.parse(fs.readFileSync(capFile, "utf8")); if (c.day === today) cap = c; } catch {}
-  if (cap.n >= 50) { log("CheckerAuto verdict limit (50/day) reached"); return null; }
+  const perDay = Math.max(1, Math.min(300, Number(opts.perDay) || 50));
+  if (cap.n >= perDay) { log(`CheckerAuto verdict limit (${perDay}/day) reached`); return null; }
   cap.n++; fs.writeFileSync(capFile, JSON.stringify(cap));
   const facts = [hit.year && "year " + hit.year, hit.mileage && hit.mileage + " km", hit.fuel, hit.gearbox, hit.engine && "engine " + hit.engine, hit.power && "power " + hit.power, hit.body].filter(Boolean).join(", ");
   let prompt = `You are an experienced used-car inspector helping a young buyer in Gdynia, Poland. Plain text, English, no markdown except "- " bullets. Don't claim a defect you can't clearly see; say "looks like" when unsure.
@@ -148,7 +149,7 @@ Link: ${hit.url}
   for (const [i, u] of (hit.photos || []).slice(0, 8).entries()) {
     try { const r = await fetch(u, { headers: { "User-Agent": UA } }); if (r.ok) { const f = path.join(pdir, `${i + 1}.jpg`); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); files.push(f); } } catch {}
   }
-  const args = ["-p", "--model", "haiku"];
+  const args = ["-p", "--model", opts.model === "sonnet" ? "sonnet" : "haiku"];
   if (files.length) {
     prompt += `Photos of the car (read every one with the Read tool before answering): ${files.join(", ")}`;
     args.push("--allowedTools", "Read", "--add-dir", pdir, "--max-turns", "12");

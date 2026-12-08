@@ -20,6 +20,7 @@
     "productName": "CheckerAuto",
     "files": [
       "main.js",
+      "preload.js",
       "build-info.json",
       "web/**/*",
       "build/icon.png"

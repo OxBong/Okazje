@@ -148,6 +148,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .fsum { font-size: 15px; color: var(--ink); margin-bottom: 10px; }
 .filt details[open] .fsum { margin-bottom: 12px; }
 .filt .checks label { padding: 5px 10px; font-size: 13px; }
+.setp-in.wide { max-width: 1180px; }
+.setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 420px) { .setgrid { grid-template-columns: minmax(0,1fr); } }
+.sheet h3 { font-size: 17px; }
+.setgrid .sheet { grid-template-columns: minmax(0,1fr); align-content: start; }
+.setgrid .f, .setgrid .f.s6 { grid-column: auto; }
 .err.vb { color: var(--bad); }
 </style></head>
 <body>
@@ -168,7 +174,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <header class="top"><div class="top-in">
   <div class="brand"><span class="logo"><svg><use href="#car"/></svg></span>
     <div><h1>CheckerAuto</h1><div class="sync" id="sync"><i></i><span>Loading…</span></div></div></div>
-  <div class="topbtns"><button class="btn pill small" id="setBtn">Sources</button></div>
+  <div class="topbtns"><button class="btn pill small primary" id="checkBtn">Check now</button><button class="btn pill small" id="setBtn">Settings</button></div>
 </div></header>
 <nav class="tabs"><div class="tabs-in" id="tabs"></div></nav>
 
@@ -203,17 +209,41 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 </div>
 </div>
 
-<div class="setp" id="setp" hidden><div class="setp-in">
-  <div class="setp-top"><h2>Sources</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
-  <div class="sheet">
-    <h3>Car database</h3>
-    <div class="hint">Your home server reads every car listing on Otomoto and OLX, one page every few seconds, and keeps them here. The first full pass takes about a day. Photos load only when you open them.</div>
-    <div class="srcs" id="srcs"></div>
-    <label class="f s6"><span class="lab">Only keep cars up to (zł)</span><input id="cMax" type="number" inputmode="numeric" placeholder="100000 or your highest tab price"></label>
-    <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="cLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
-    <div class="acts"><button class="btn primary" id="cSave">Save</button></div>
+<div class="setp" id="setp" hidden><div class="setp-in wide">
+  <div class="setp-top"><h2>Settings</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
+  <div class="setgrid">
+    <section class="sheet" id="appCard" hidden><h3>App</h3>
+      <span class="hint" id="aVer"></span>
+      <label class="toggle">Update automatically when the app opens<input type="checkbox" id="aAuto"></label>
+      <div class="acts"><button class="btn small" id="aUpd">Check for updates</button><button class="btn small" id="aLog">Show log</button></div>
+      <span class="hint" id="aUpdMsg"></span>
+    </section>
+    <section class="sheet"><h3>Claude verdicts</h3>
+      <label class="f s6"><span class="lab">Automatic verdicts (for tabs with “Claude checks new matches” on)</span>
+        <select id="clMode"><option value="on">On</option><option value="off">Paused (only when I ask)</option></select></label>
+      <label class="f s6"><span class="lab">Model</span>
+        <select id="clModel"><option value="haiku">Haiku (fast, light on your limit)</option><option value="sonnet">Sonnet (more careful, uses more)</option></select></label>
+      <label class="f s6"><span class="lab">Max verdicts per day</span><input id="clPerDay" type="number" inputmode="numeric" placeholder="50"></label>
+      <span class="hint" id="clInfo">Claude runs on your home server with your Claude account.</span>
+      <div class="acts"><button class="btn primary small" id="clSave">Save</button></div>
+    </section>
+    <section class="sheet"><h3>Car database</h3>
+      <div class="hint">Your home server reads every car listing on these sites nonstop, one page every few seconds. The first full pass takes about a day. Photos load only when you open them.</div>
+      <div class="srcs" id="srcs"></div>
+      <label class="f s6"><span class="lab">Only keep cars up to (zł)</span><input id="cMax" type="number" inputmode="numeric" placeholder="100000 or your highest tab price"></label>
+      <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="cLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
+      <div class="acts"><button class="btn primary small" id="cSave">Save</button></div>
+    </section>
+    <section class="sheet"><h3>Phone alerts</h3>
+      <label class="f s6"><span class="lab">ntfy topic (same as Okazje)</span><input id="nTopic" autocomplete="off" spellcheck="false"></label>
+      <span class="hint">Tabs with “Phone alert on BUY” send BUY and “worth a look” cars here.</span>
+      <div class="acts"><button class="btn primary small" id="nSave">Save</button><button class="btn small" id="nTest">Send test alert</button></div>
+    </section>
+    <section class="sheet"><h3>Account</h3>
+      <span class="hint" id="acc"></span>
+      <div class="acts"><button class="btn small" id="logout">Log out</button><a class="btn small" href="https://oxbong.github.io/Okazje/" target="_blank" rel="noopener">Open Okazje</a></div>
+    </section>
   </div>
-  <div class="acts"><button class="btn small" id="logout">Log out</button><a class="btn small" href="../">Open Okazje</a></div>
 </div></div>
 
 <div class="lb" id="lb" hidden><img id="lbImg" alt=""><button class="c" id="lbC" aria-label="Close">×</button><button class="pv" id="lbP" aria-label="Previous">‹</button><button class="nx" id="lbN" aria-label="Next">›</button><div class="n" id="lbNo"></div></div>
@@ -367,13 +397,48 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       s.querySelector("span").textContent = crawl ? (crawl.total || 0).toLocaleString("pl-PL") + " cars in database · updated " + ago(crawl.at) : "Waiting for the home server";
       var src = (crawl && crawl.src) || {};
       $("srcs").innerHTML = Object.keys(src).map(function (k) { var x = src[k]; return '<div><span>' + esc(k) + '</span><span class="' + (x.error && (!x.ok || x.failed > x.ok) ? "bad" : "ok") + '">' + (x.error && (!x.ok || x.failed > x.ok) ? esc(x.error) : x.read.toLocaleString("pl-PL") + " read, " + x.added.toLocaleString("pl-PL") + " added") + '</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
+      if (crawl && crawl.vday === new Date().toISOString().slice(0, 10)) $("clInfo").textContent = "Verdicts today: " + crawl.vn + ". Claude runs on your home server with your Claude account.";
       var cfg = r[1] || {}; if (document.activeElement !== $("cMax")) $("cMax").value = cfg.maxPrice || ""; if (document.activeElement !== $("cLinks")) $("cLinks").value = cfg.links || "";
     }).catch(function () {});
   }
-  $("setBtn").onclick = function () { status(); $("setp").hidden = false; };
+  function openSettings() {
+    status(); $("setp").hidden = false;
+    DB.getSetting("autoClaude").then(function (c) { c = c || {}; $("clMode").value = c.mode || "on"; $("clModel").value = c.model || "haiku"; $("clPerDay").value = c.perDay || ""; });
+    DB.getSetting("ntfy").then(function (t) { $("nTopic").value = t || ""; });
+    DB.sb.auth.getUser().then(function (r) { $("acc").textContent = r.data && r.data.user ? "Logged in as " + r.data.user.email : ""; });
+    var A = window.checkerauto;
+    if (A) { $("appCard").hidden = false; A.appInfo().then(function (i) { $("aVer").textContent = "Version: build " + (i.build || "dev"); $("aAuto").checked = i.autoUpdate; }); }
+  }
+  $("setBtn").onclick = openSettings;
   $("setClose").onclick = function () { $("setp").hidden = true; };
-  $("cSave").onclick = function () { DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim() }).then(function () { toast("Saved"); $("setp").hidden = true; }); };
+  $("cSave").onclick = function () { DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim() }).then(function () { toast("Saved"); }); };
+  $("clSave").onclick = function () { DB.setSetting("autoClaude", { mode: $("clMode").value, model: $("clModel").value, perDay: n("clPerDay") }).then(function () { toast("Saved"); }); };
+  $("nSave").onclick = function () { DB.setSetting("ntfy", $("nTopic").value.trim()).then(function () { toast("Saved"); }); };
+  $("nTest").onclick = function () {
+    var t = $("nTopic").value.trim(); if (!t) return toast("Set a topic first");
+    fetch("https://ntfy.sh/", { method: "POST", body: JSON.stringify({ topic: t, title: "CheckerAuto", message: "Test alert: phone alerts work.", tags: ["red_car"] }) })
+      .then(function (r) { toast(r.ok ? "Sent, check your phone" : "Couldn't send (" + r.status + ")"); }).catch(function () { toast("Couldn't send"); });
+  };
+  $("aAuto").onchange = function () { window.checkerauto.setAutoUpdate($("aAuto").checked); };
+  $("aUpd").onclick = function () { $("aUpdMsg").textContent = "Checking…"; window.checkerauto.checkUpdate().then(function (m) { $("aUpdMsg").textContent = m; }); };
+  $("aLog").onclick = function () { window.checkerauto.openLog(); };
   $("logout").onclick = function () { DB.logout().then(function () { location.reload(); }); };
+  var asked = null;
+  $("checkBtn").onclick = function () {
+    asked = new Date().toISOString();
+    $("checkBtn").textContent = "Checking…"; $("checkBtn").disabled = true;
+    DB.setSetting("autoCheckNow", asked).catch(function (e) { toast(e.message); });
+    var tries = 0, t = setInterval(function () {
+      status().then(function () {
+        var done = crawl && crawl.checkNowDone && crawl.checkNowDone.asked === asked;
+        if (done || ++tries > 40) {
+          clearInterval(t); $("checkBtn").textContent = "Check now"; $("checkBtn").disabled = false;
+          toast(done ? "Checked: newest cars added" : "The home server didn’t answer (is it on?)");
+          if (done) search(true);
+        }
+      });
+    }, 6000);
+  };
 
   function start() {
     $("login").hidden = true; $("app").hidden = false;

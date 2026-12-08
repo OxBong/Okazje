@@ -1,5 +1,5 @@
 // CheckerAuto desktop app (Mac + Windows): a window for the CheckerAuto page. The car search itself runs on the home server.
-const { app, BrowserWindow, Menu, shell, net } = require("electron");
+const { app, BrowserWindow, Menu, shell, net, ipcMain } = require("electron");
 const path = require("path"), fs = require("fs"), os = require("os"), { spawn } = require("child_process");
 
 const WEB_URL = "https://oxbong.github.io/Okazje/auto/";
@@ -12,7 +12,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 380, minHeight: 500, backgroundColor: "#05080d", title: "CheckerAuto",
     icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true, show: false,
-    webPreferences: { contextIsolation: true, nodeIntegration: false }
+    webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false }
   });
   // The page comes from the website (fixes arrive without reinstalling); offline: the copy built into the app
   win.webContents.on("did-fail-load", (_e, code, _d, url, isMain) => {
@@ -30,21 +30,31 @@ function createWindow() {
 
 // ---- Auto-update from GitHub releases tagged auto-build-N (on start and every 6 h) ----
 const BUILD = (() => { try { return require("./build-info.json").build; } catch { return 0; } })();
-async function checkUpdate() {
-  if (!BUILD) return;
+const prefsFile = () => path.join(app.getPath("userData"), "prefs.json");
+const prefs = () => { try { return Object.assign({ autoUpdate: true }, JSON.parse(fs.readFileSync(prefsFile(), "utf8"))); } catch { return { autoUpdate: true }; } };
+ipcMain.handle("appInfo", () => ({ build: BUILD, autoUpdate: prefs().autoUpdate, platform: process.platform }));
+ipcMain.handle("setAutoUpdate", (_e, on) => { const p = prefs(); p.autoUpdate = !!on; fs.writeFileSync(prefsFile(), JSON.stringify(p)); });
+ipcMain.handle("checkUpdate", () => checkUpdate(true));
+ipcMain.handle("openLog", () => shell.openPath(path.join(app.getPath("userData"), "log.txt")));
+let updating = false;
+async function checkUpdate(manual) {
+  if (!BUILD) return "Development copy, no updates.";
+  if (updating) return "Updating…";
+  if (!manual && !prefs().autoUpdate) return "";
   try {
     const r = await net.fetch("https://api.github.com/repos/OxBong/Okazje/releases?per_page=30", { headers: { "User-Agent": "CheckerAuto" } });
-    if (!r.ok) return;
+    if (!r.ok) return "Couldn't check (GitHub " + r.status + ").";
     const ext = process.platform === "darwin" ? ".dmg" : ".exe";
     const rel = (await r.json()).filter((x) => /^auto-build-\d+$/.test(x.tag_name) && (x.assets || []).some((a) => a.name.endsWith(ext)))
       .sort((a, b) => parseInt(b.tag_name.slice(11)) - parseInt(a.tag_name.slice(11)))[0];
     const n = rel ? parseInt(rel.tag_name.slice(11), 10) : 0;
-    if (!(n > BUILD)) return;
+    if (!(n > BUILD)) return "You have the newest version (build " + BUILD + ").";
+    updating = true;
     const asset = rel.assets.find((a) => a.name.endsWith(ext));
     log(`update: build ${BUILD} -> ${n}`);
     const f = path.join(os.tmpdir(), "checkerauto-update" + ext);
     const d = await net.fetch(asset.browser_download_url);
-    if (!d.ok) return;
+    if (!d.ok) { updating = false; return "Download failed (" + d.status + ")."; }
     fs.writeFileSync(f, Buffer.from(await d.arrayBuffer()));
     if (process.platform === "darwin") {
       const bundle = path.resolve(process.execPath, "../../.."), mnt = path.join(os.tmpdir(), "checkerauto-mnt");
@@ -54,7 +64,8 @@ async function checkUpdate() {
       spawn("/bin/bash", ["-c", sh], { detached: true, stdio: "ignore" }).unref();
     } else spawn(f, ["/S", "--force-run"], { detached: true, stdio: "ignore" }).unref();
     setTimeout(() => { quitting = true; app.quit(); }, 1500);
-  } catch (e) { log("update failed: " + e); }
+    return "Installing build " + n + "… the app will restart.";
+  } catch (e) { updating = false; log("update failed: " + e); return "Update failed: " + e.message; }
 }
 
 app.whenReady().then(() => {
@@ -63,7 +74,7 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }]));
   } else Menu.setApplicationMenu(null);
   createWindow();
-  setTimeout(checkUpdate, 20e3); setInterval(checkUpdate, 6 * 3600e3);
+  setTimeout(() => checkUpdate(false), 5e3); setInterval(() => checkUpdate(false), 6 * 3600e3);
 });
 app.on("activate", () => { if (win) win.show(); });
 app.on("before-quit", () => { quitting = true; });
