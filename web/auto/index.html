@@ -513,6 +513,35 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (long ? '<div class="hint">' + (u.unit === "kWh" ? "Electricity use estimated from power and body." : u.est ? "Estimated from engine size, power, fuel, body and year (real-world driving, not the catalogue figure). The listing didn\u2019t give one." : "Figure written in the listing or the site\u2019s specs. Sellers and catalogue figures are often a bit optimistic.") + '</div>' : "") + '</div>';
   }
   function landedLine(c) { var L = Q.landed(c, impCfg); return L ? '<div class="landed">≈ <b>' + zl(L.total) + '</b> registered in Poland <span>(akcyza, transport, fees)</span></div>' : ""; }
+  // VIN / plate / first registration from the listing, decoded VIN, and the free government history check (one car at a time, by you)
+  var HP_URL = "https://historiapojazdu.gov.pl/";
+  function regDate(t) {
+    var m = String(t || "").match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/), d;
+    if (m) d = [m[3], m[2], m[1]]; else { m = String(t || "").match(/(\d{1,2})[-./](\d{1,2})[-./](\d{4})/); if (m) d = [m[1], m[2], m[3]]; }
+    if (!d) return null; d[0] = ("0" + d[0]).slice(-2); d[1] = ("0" + d[1]).slice(-2);
+    return { pl: d.join("."), iso: d[2] + "-" + d[1] + "-" + d[0] };
+  }
+  function historyHtml(c) {
+    var P = window.AutoParse; if (!P || !P.vinInfo) return "";
+    var vi = P.vinInfo(c), rd = regDate(vi.firstReg), row = function (k, v) { return '<div>' + k + '</div><div><span>' + esc(v) + '</span> <button class="btn small" data-act="copy">Copy</button></div>'; };
+    var h = '<section class="sheet"><h3>History check</h3>';
+    if (!vi.vin) return h + '<span class="hint">The listing doesn\u2019t show the VIN. Ask the seller for it (with the plate number and first registration date) to check the car\u2019s history for free.</span>' +
+      '<details><summary>Message to the seller</summary><pre>Dzień dobry, proszę o numer VIN, numer rejestracyjny i datę pierwszej rejestracji. Sprawdzę historię pojazdu na historiapojazdu.gov.pl. Dziękuję!</pre><button class="btn small" data-act="copy">Copy</button></details></section>';
+    h += '<div class="specs">' + row("VIN", vi.vin) + (vi.plate ? row("Plate", vi.plate) : "") + (rd ? row("First registration", rd.pl) : "") +
+      (vi.maker || vi.country ? '<div>VIN says</div><div>' + esc([vi.maker, vi.country && "made in " + vi.country, vi.vinYear && "model year " + vi.vinYear].filter(Boolean).join(", ")) + '</div>' : "") + '</div>';
+    if (vi.bad) h += '<div class="flags"><div>🚩 This VIN ' + esc(vi.bad) + '</div></div>';
+    var full = vi.vin && vi.plate && rd;
+    h += '<div class="acts"><button class="btn small primary" data-act="history">Check history (gov.pl, free)</button></div><span class="hint">' +
+      (full ? (window.checkerauto && window.checkerauto.openHistory ? "Opens the government site with VIN, plate and date filled in; you only press search." : "Opens the government site: paste the VIN, plate and date from above.") :
+        "The government check needs VIN + plate + first registration date; " + (vi.plate ? "the date" : rd ? "the plate" : "the plate and date") + " isn\u2019t in the listing, ask the seller.") +
+      ' It shows inspection mileage readings, damage records and owners.</span></section>';
+    return h;
+  }
+  function openHistory(c) {
+    var vi = window.AutoParse.vinInfo(c), rd = regDate(vi.firstReg) || {}, app = window.checkerauto;
+    if (app && app.openHistory) return app.openHistory({ vin: vi.vin || "", plate: vi.plate || "", date: rd.pl || "", iso: rd.iso || "" });
+    window.open(HP_URL, "_blank", "noopener");
+  }
   function landedHtml(c) {
     var L = Q.landed(c, impCfg); if (!L) return "";
     return '<section class="sheet"><h3>' + FLAG[L.country] + ' Import to Poland</h3><div class="specs">' +
@@ -615,7 +644,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (!fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
-      landedHtml(c) +
+      landedHtml(c) + historyHtml(c) +
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
     $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
@@ -666,6 +695,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (el.dataset.act === "pick") return selToggle(dc, drawDet);
     if (el.dataset.act === "ask") { delete verdicts[cur.id + dc.key]; pending[cur.id + dc.key] = 1; drawDet(); job("verdict", dc); }
     if (el.dataset.act === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
+    if (el.dataset.act === "history") openHistory(dc);
   };
   document.addEventListener("keydown", function (e) { if (!$("det").hidden && $("lb").hidden && e.key === "Escape") $("detBack").onclick(); });
 

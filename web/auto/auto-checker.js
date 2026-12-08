@@ -200,6 +200,62 @@
   }
 
 
+  // ---- VIN, plate and first registration from the listing; the VIN decoded offline (maker, country, model year) ----
+  var WMI = { WVW: "Volkswagen", WVG: "Volkswagen", WV1: "Volkswagen", WV2: "Volkswagen", "1VW": "Volkswagen", "3VW": "Volkswagen", WAU: "Audi", WA1: "Audi", WUA: "Audi", TRU: "Audi",
+    TMB: "Skoda", VSS: "Seat", WBA: "BMW", WBS: "BMW", WBY: "BMW", "5UX": "BMW", "5YM": "BMW", WMW: "Mini", WDD: "Mercedes-Benz", WDB: "Mercedes-Benz", WDC: "Mercedes-Benz", W1K: "Mercedes-Benz", W1N: "Mercedes-Benz", W1V: "Mercedes-Benz", "4JG": "Mercedes-Benz", "55S": "Mercedes-Benz",
+    WP0: "Porsche", WP1: "Porsche", WF0: "Ford", "1FA": "Ford", "1FM": "Ford", "1FT": "Ford", "3FA": "Ford", W0L: "Opel", W0V: "Opel", VF1: "Renault", VF3: "Peugeot", VF7: "Citroen", VR3: "Peugeot", VR7: "Citroen", VR1: "DS",
+    ZFA: "Fiat", ZFF: "Ferrari", ZAR: "Alfa Romeo", ZAA: "Alfa Romeo", ZCF: "Iveco", "1C4": "Jeep", "1J4": "Jeep", "1J8": "Jeep", ZAC: "Jeep", JT: "Toyota", SB1: "Toyota", VNK: "Toyota", NMT: "Toyota", "4T1": "Toyota", "5TD": "Toyota", JTH: "Lexus", "2T2": "Lexus",
+    JHM: "Honda", SHH: "Honda", SHS: "Honda", "1HG": "Honda", "2HG": "Honda", JMZ: "Mazda", JM1: "Mazda", JN1: "Nissan", SJN: "Nissan", VSK: "Nissan", "1N4": "Nissan", "5N1": "Nissan", JMB: "Mitsubishi", JA3: "Mitsubishi", JS: "Suzuki", TSM: "Suzuki",
+    KMH: "Hyundai", TMA: "Hyundai", NLH: "Hyundai", "5NP": "Hyundai", KNA: "Kia", KND: "Kia", U5Y: "Kia", "5XY": "Kia", YV1: "Volvo", YV4: "Volvo", LYV: "Volvo", YS3: "Saab", SAL: "Land Rover", SAJ: "Jaguar", UU1: "Dacia", VGA: "Dacia",
+    "5YJ": "Tesla", LRW: "Tesla", XP7: "Tesla", JF1: "Subaru", JF2: "Subaru", "4S4": "Subaru", "1G1": "Chevrolet", "1GN": "Chevrolet", KL1: "Chevrolet", "2C3": "Dodge", "1C3": "Chrysler", "2C4": "Chrysler", "1LN": "Lincoln", "1G6": "Cadillac" };
+  // makers whose 10th character reliably is the model year (European Mercedes, Renault, Peugeot etc. don't use it)
+  var YEAR_OK = /^(Volkswagen|Audi|Skoda|Seat|BMW|Mini|Porsche|Ford|Toyota|Lexus|Honda|Hyundai|Kia|Volvo|Tesla|Subaru|Nissan|Mazda|Jeep|Chevrolet|Dodge|Chrysler|Lincoln|Cadillac)$/;
+  var CY = { W: "Germany", S: "United Kingdom", V: "France or Spain", Z: "Italy", T: "Czechia, Hungary or Switzerland", U: "Romania or Slovakia", Y: "Sweden or Finland", X: "Russia or the Netherlands", J: "Japan", K: "South Korea", L: "China", N: "Turkey", "1": "USA", "4": "USA", "5": "USA", "2": "Canada", "3": "Mexico" };
+  var YC = "ABCDEFGHJKLMNPRSTVWXY123456789";
+  function vinInfo(c) {
+    var sp = c.specs || {}, out = { vin: null, plate: null, firstReg: null, bad: null };
+    Object.keys(sp).forEach(function (k) {
+      var key = norm(k), v = String(sp[k] || "").trim();
+      if (/\bvin\b|numer vin|nr vin/.test(key)) out.vin = v.toUpperCase().replace(/[\s-]/g, "");
+      else if (/rejestracyjn|registration (number|plate)|licen[cs]e plate|tablic/.test(key) && !/data|date|kraj|country/.test(key)) out.plate = v.toUpperCase().replace(/\s+/g, "");
+      else if (/pierwszej rejestracji|first registration|erstzulassung/.test(key)) out.firstReg = v;
+    });
+    if (!out.vin) { var m = String(c.descr || c.desc || "").toUpperCase().match(/\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-HJ-NPR-Z0-9]{17}\b/); if (m) out.vin = m[0]; }
+    if (!out.vin) return out;
+    var v = out.vin;
+    if (v.length !== 17) { out.bad = "is " + v.length + " characters long instead of 17"; return out; }
+    if (/[IOQ]/.test(v)) { out.bad = "contains the letters I, O or Q, which a real VIN never has"; return out; }
+    if (/^[1-5]/.test(v)) {   // North American VINs carry a check digit
+      var map = "0123456789.ABCDEFGH..JKLMN.P.R..STUVWXYZ", w = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2], sum = 0;
+      for (var i = 0; i < 17; i++) { var ch = v[i], n = /\d/.test(ch) ? +ch : (map.indexOf(ch) % 10); sum += n * w[i]; }
+      var cd = sum % 11 === 10 ? "X" : String(sum % 11); if (v[8] !== cd) out.bad = "fails the check-digit test (typo or fake)";
+    }
+    out.maker = WMI[v.slice(0, 3)] || WMI[v.slice(0, 2)] || null;
+    out.country = CY[v[0]] || null;
+    var yi = YC.indexOf(v[9]);
+    if (yi >= 0 && out.maker && YEAR_OK.test(out.maker)) {
+      var y1 = 1980 + yi, y2 = y1 + 30, cur = new Date().getFullYear() + 1, want = c.year || cur;
+      out.vinYear = y2 > cur ? y1 : Math.abs(y2 - want) <= Math.abs(y1 - want) ? y2 : y1;
+    }
+    return out;
+  }
+  var BRANDS = { Volkswagen: /\bvolkswagen\b|\bvw\b/, Audi: /\baudi\b/, Skoda: /\bskoda\b/, Seat: /\bseat\b|\bcupra\b/, BMW: /\bbmw\b/, "Mercedes-Benz": /mercedes|\bbenz\b/, Opel: /\bopel\b/, Ford: /\bford\b/,
+    Toyota: /\btoyota\b/, Lexus: /\blexus\b/, Honda: /\bhonda\b/, Mazda: /\bmazda\b/, Nissan: /\bnissan\b/, Hyundai: /\bhyundai\b/, Kia: /\bkia\b/, Volvo: /\bvolvo\b/, Renault: /\brenault\b/, Dacia: /\bdacia\b/,
+    Peugeot: /\bpeugeot\b/, Citroen: /\bcitroen\b/, Fiat: /\bfiat\b/, Porsche: /\bporsche\b/, Mitsubishi: /\bmitsubishi\b/, Suzuki: /\bsuzuki\b/, Subaru: /\bsubaru\b/, Tesla: /\btesla\b/, Jeep: /\bjeep\b/, Mini: /\bmini\b/ };
+  var BRAND_OK = { Volkswagen: /volkswagen|\bvw\b|seat|skoda|audi|cupra/, Audi: /audi|volkswagen|\bvw\b/, Skoda: /skoda|volkswagen|\bvw\b/, Seat: /seat|cupra|volkswagen|\bvw\b/, BMW: /bmw|mini/, Mini: /mini|bmw/,
+    Toyota: /toyota|lexus|suzuki/, Lexus: /lexus|toyota/, Opel: /opel|chevrolet|vauxhall/, Renault: /renault|dacia|nissan|mercedes/, Dacia: /dacia|renault/, Nissan: /nissan|renault|infiniti/,
+    Peugeot: /peugeot|citroen|\bds\b|opel|toyota/, Citroen: /citroen|peugeot|\bds\b|toyota/, Fiat: /fiat|abarth|lancia|jeep|alfa/, Jeep: /jeep|fiat/, Hyundai: /hyundai|kia/, Kia: /kia|hyundai/, Ford: /ford|mazda|volvo/, Mazda: /mazda|ford/, Suzuki: /suzuki|toyota/ };
+  function vinFlags(c, vi) {
+    var f = []; if (!vi.vin) return f;
+    if (vi.bad) { f.push("The VIN in the listing " + vi.bad); return f; }
+    // flag only when the title clearly names ANOTHER brand (titles often give just the model)
+    var t = norm(c.title + " " + (c.make || "")), mine = BRAND_OK[vi.maker] || BRANDS[vi.maker] || new RegExp("\\b" + norm(vi.maker || "-") + "\\b");
+    var other = vi.maker && !mine.test(t) && Object.keys(BRANDS).filter(function (b) { return b !== vi.maker && BRANDS[b].test(t); })[0];
+    if (other) f.push("The VIN belongs to a " + vi.maker + ", but the listing says " + other);
+    if (vi.vinYear && c.year && Math.abs(vi.vinYear - c.year) > 1) f.push("The VIN says model year " + vi.vinYear + ", the listing says " + c.year);
+    return f;
+  }
+
   // ---- condition (new / used / repaired / damaged) and red flags, from the title, the site's specs and the description ----
   var DAMAGED = /uszkodzon|do naprawy|rozbit|na cz[eę][sś]ci|nie ?odpala|zatarty|niesprawn|zalan|po po[zż]arze|spalon|\bdamaged\b|salvage/,
       REPAIRED = /powypadk|po wypadku|po kolizji|po st[lł]uczce|po szkodzie|po dzwonie|naprawian|po naprawie|wymienion\w* (b[lł]otnik|drzwi|mask|pas|zderzak|maska)|szpachl|accident/,
@@ -222,6 +278,7 @@
     var age = c.year ? new Date().getFullYear() - c.year : 0;
     if (c.mileage && age >= 8 && c.mileage / age < 5000) flags.push("Very low mileage for its age (" + Math.round(c.mileage / age).toLocaleString("pl-PL") + " km a year): possible rolled-back odometer");
     if (/anglik|kierownic\w* po prawej|\buk\b.*prawostronn/.test(all)) flags.push("Right-hand drive (UK car)");
+    flags = flags.concat(vinFlags(c, vinInfo(c)));
     return { cond: cond, flags: flags };
   }
 
@@ -247,7 +304,7 @@
   }
 
   // The page (desktop app) uses the same readers to open a listing itself; everything below runs only on the server
-  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect, fuelUse: fuelUse };
+  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect, fuelUse: fuelUse, vinInfo: vinInfo };
   if (!B || B.platform !== "server") return;
 
   // ---- one car -> one row in "cars" ----

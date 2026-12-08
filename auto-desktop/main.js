@@ -61,6 +61,26 @@ ipcMain.handle("fetchImage", async (_e, url) => {   // a car photo for the Excel
     return { type: r.headers.get("content-type") || "", b64: Buffer.from(await r.arrayBuffer()).toString("base64") };
   } catch { return null; }
 });
+// The free government car history (historiapojazdu.gov.pl) in its own window, with VIN, plate and date typed in; you press search
+function fillHistory(v) {
+  var n = 0, set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+  document.querySelectorAll("input").forEach(function (i) {
+    if (/hidden|checkbox|radio|submit|button/.test(i.type) || i.value) return;
+    var lab = ((i.labels && i.labels[0] && i.labels[0].innerText) || "") + " " + (i.placeholder || "") + " " + (i.name || "") + " " + (i.id || "") + " " + (i.getAttribute("aria-label") || "");
+    lab = lab.toLowerCase();
+    var val = /vin|nadwozi/.test(lab) ? v.vin : /data|date/.test(lab) ? (i.type === "date" ? v.iso : v.date) : /rejestr|tablic|plate/.test(lab) ? v.plate : null;
+    if (!val) return;
+    set.call(i, val); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new Event("change", { bubbles: true })); n++;
+  });
+  return n;
+}
+ipcMain.handle("openHistory", async (_e, v) => {
+  const w = new BrowserWindow({ width: 1100, height: 900, title: "Historia pojazdu", webPreferences: { partition: "persist:history" } });
+  w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  const code = "(" + fillHistory.toString() + ")(" + JSON.stringify({ vin: String(v.vin || ""), plate: String(v.plate || ""), date: String(v.date || ""), iso: String(v.iso || "") }) + ")";
+  w.webContents.on("did-finish-load", () => { [800, 2500, 6000].forEach((ms) => setTimeout(() => { if (!w.isDestroyed()) w.webContents.executeJavaScript(code).catch(() => 0); }, ms)); });
+  await w.loadURL("https://historiapojazdu.gov.pl/");
+});
 ipcMain.handle("openLog", () => shell.openPath(path.join(app.getPath("userData"), "log.txt")));
 let updating = false;
 async function checkUpdate(manual) {
