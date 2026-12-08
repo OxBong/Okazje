@@ -18,7 +18,8 @@ function createWindow() {
   win.webContents.on("did-fail-load", (_e, code, _d, url, isMain) => {
     if (isMain && code !== -3 && url.startsWith("https:")) win.loadFile(path.join(__dirname, "web", "auto", "index.html"));
   });
-  win.loadURL(WEB_URL).catch(() => {});
+  // always the newest page: drop the cached copy, ask the site for a fresh one
+  win.webContents.session.clearCache().catch(() => {}).then(() => win.loadURL(WEB_URL, { extraHeaders: "pragma: no-cache\ncache-control: no-cache\n" })).catch(() => {});
   win.webContents.setWindowOpenHandler(({ url }) => {
     // the "Selected cars" page opens as its own app window (same login); everything else goes to the browser
     if (/#selected$/.test(url) && (url.startsWith(WEB_URL) || url.startsWith("file:"))) return { action: "allow", overrideBrowserWindowOptions: {
@@ -83,6 +84,25 @@ ipcMain.handle("openHistory", async (_e, v) => {
 });
 ipcMain.handle("openLog", () => shell.openPath(path.join(app.getPath("userData"), "log.txt")));
 let updating = false;
+// A new website version (web/auto/version.txt changes on every deploy): reload the page, right away if the window
+// is in the background, otherwise the next time you switch to another app and back
+let pageVer = null, reloadPending = false;
+async function checkPage() {
+  try {
+    const r = await net.fetch(WEB_URL + "version.txt?t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    if (pageVer && v && v !== pageVer) reloadPending = true;
+    pageVer = v || pageVer;
+    if (reloadPending && win && !win.isFocused()) reloadPage();
+  } catch {}
+}
+function reloadPage() {
+  reloadPending = false; log("new website version, reloading");
+  win.webContents.session.clearCache().catch(() => {}).then(() => win.webContents.reloadIgnoringCache());
+}
+app.on("browser-window-blur", () => { if (reloadPending && win && !win.isFocused()) setTimeout(() => { if (reloadPending && !win.isFocused()) reloadPage(); }, 1000); });
+setTimeout(checkPage, 20e3);
 async function checkUpdate(manual) {
   if (!BUILD) return "Development copy, no updates.";
   if (updating) return "Updating…";
@@ -120,7 +140,8 @@ app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }]));
   } else Menu.setApplicationMenu(null);
   createWindow();
-  setTimeout(() => checkUpdate(false), 5e3); setInterval(() => checkUpdate(false), 6 * 3600e3);
+  setTimeout(() => checkUpdate(false), 1500); setInterval(() => checkUpdate(false), 30 * 60e3);
+  setInterval(checkPage, 5 * 60e3);
 });
 app.on("activate", () => { if (win) win.show(); });
 app.on("before-quit", () => { quitting = true; });
