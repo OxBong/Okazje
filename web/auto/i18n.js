@@ -77,13 +77,13 @@
     "Choose your AI in Settings > AI verdicts first": "Najpierw wybierz AI w Ustawienia > Oceny AI",
     "Your own AI works in the desktop app (Settings > AI verdicts)": "Własne AI działa w aplikacji na komputer (Ustawienia > Oceny AI)",
     "Today's limit of AI verdicts is reached (Settings > AI verdicts)": "Dzisiejszy limit ocen AI wyczerpany (Ustawienia > Oceny AI)",
-    "Couldn't save": "Nie udało się zapisać",
+    "Couldn't save": "Nie udało się zapisać", "Shared car list, updated nonstop": "Wspólna lista aut, aktualizowana non stop",
     "Install Claude Code first (the page just opened), then press this again.": "Najpierw zainstaluj Claude Code (strona właśnie się otworzyła), potem kliknij ponownie.",
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
-    [/^Ask (Claude|ChatGPT|Gemini) again$/, "Zapytaj $1 ponownie"], [/^Ask (Claude|ChatGPT|Gemini) for a verdict$/, "Zapytaj $1 o ocenę"],
-    [/^(Claude|ChatGPT|Gemini) is looking at the photos… \(about a minute\)$/, "$1 ogląda zdjęcia… (około minuty)"], [/^(Claude|ChatGPT|Gemini)’s full analysis$/, "Pełna analiza: $1"],
+    [/^Ask (Claude|ChatGPT|Gemini|AI) again$/, "Zapytaj $1 ponownie"], [/^Ask (Claude|ChatGPT|Gemini|AI) for a verdict$/, "Zapytaj $1 o ocenę"],
+    [/^(Claude|ChatGPT|Gemini|AI) is looking at the photos… \(about a minute\)$/, "$1 ogląda zdjęcia… (około minuty)"], [/^(Claude|ChatGPT|Gemini|AI)’s full analysis$/, "Pełna analiza: $1"],
     [/^Price changed (.+): was (.+)$/, function (m, a, w) { return "Cena zmieniona " + tr(a) + ": było " + w; }], [/^(\S+ )?Import to Poland$/, function (m, f) { return (f || "") + "Import do Polski"; }], [/^(\S+ )(Germany|Austria|Netherlands|Belgium|Poland)$/, function (m, f, c) { return f + (D[c] || (c === "Poland" ? "Polska" : c)); }],
     [/^Counting import costs \((.+)\)\. (\d+) similar cars \((.+)\): middle price (.+), from (.+) to (.+)$/, "Z kosztami importu ($1). $2 podobnych aut ($3): środkowa cena $4, od $5 do $6"],
     [/^(.+) \(≈(.+) l of LPG\)$/, "$1 (≈$2 l LPG)"], [/^Very low mileage for its age \((.+) km a year\): possible rolled-back odometer$/, "Bardzo mały przebieg jak na wiek ($1 km rocznie): możliwe cofnięty licznik"],
@@ -91,7 +91,7 @@
     [/^(🚩 )?The VIN says model year (\d+), the listing says (\d+)$/, "$1VIN wskazuje rok modelowy $2, ogłoszenie podaje $3"],
     [/^(🚩 )?(Imported from the USA|Says accident-free|Site says not damaged|Right-hand drive)(.*)$/, function (m, f, a, b) { return D[a + b] ? (f || "") + D[a + b] : m; }],
     [/^Akcyza \((.+)\)$/, "Akcyza ($1)"],
-    [/^([\d  ]+) cars match$/, "Pasujących aut: $1"], [/^listed just now$/, "dodane przed chwilą"], [/^listed (\d+) (min|h|d) ago$/, function (m, n, u) { return "dodane " + n + " " + ({ min: "min", h: "godz.", d: "dni" })[u] + " temu"; }],
+    [/^([\d\s\u00a0\u202f]+) cars match$/, "Pasujących aut: $1"], [/^listed just now$/, "dodane przed chwilą"], [/^listed (\d+) (min|h|d) ago$/, function (m, n, u) { return "dodane " + n + " " + ({ min: "min", h: "godz.", d: "dni" })[u] + " temu"; }],
     [/^just now$/, "przed chwilą"], [/^(\d+) photos$/, "Zdjęć: $1"], [/^([\d  ]+) read, ([\d  ]+) added$/, "przeczytano $1, dodano $2"],
     [/^([\d  ]+) cars in database · updated (.+)$/, function (m, n, a) { return n + " aut w bazie · aktualizacja " + tr(a); }], [/^(\d+) min ago$/, "$1 min temu"], [/^(\d+) h ago$/, "$1 godz. temu"], [/^(\d+) d ago$/, "$1 dni temu"],
     [/^(\d+)% cheaper than usual$/, "$1% taniej niż zwykle"], [/^(\d+)% dearer than usual$/, "$1% drożej niż zwykle"], [/^Up to (.+)$/, "Do $1"], [/^Added to Selected \((\d+)\)$/, "Dodano do wybranych ($1)"],
