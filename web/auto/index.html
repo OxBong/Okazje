@@ -623,7 +623,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var L = Q.landed(c, impCfg), mine = L ? L.total : c.price;   // a car abroad is compared with its cost once registered here
       var med = ps[Math.floor(ps.length / 2)], diff = Math.round((mine - med) / med * 100);
       el.innerHTML = '<div class="mk ' + (diff <= -8 ? "good" : diff >= 8 ? "bad" : "") + '"><b>' + (diff === 0 ? "About the usual price" : Math.abs(diff) + "% " + (diff < 0 ? "cheaper" : "dearer") + " than usual") + '</b>' +
-        '<span>' + (L ? "Counting import costs (" + zl(mine) + "). " : "") + ps.length + ' similar cars (“' + esc(w.join(" ")) + '”' + (c.year ? ", " + (c.year - 1) + "–" + (c.year + 1) : "") + '): middle price ' + zl(med) + ', from ' + zl(ps[0]) + ' to ' + zl(ps[ps.length - 1]) + '</span></div>';
+        '<span>' + (L ? "Counting import costs (" + zl(mine) + "). " : "") + ps.length + ' similar cars (“' + esc(w.join(" ")) + '”' + (c.year ? ", " + (c.year - 1) + "–" + (c.year + 1) : "") + '): middle price ' + zl(med) + ', from ' + zl(ps[0]) + ' to ' + zl(ps[ps.length - 1]) + '</span></div>' +
+        '<div class="acts"><button class="btn small" data-act="compare">See these ' + ps.length + ' cars in a new tab</button></div>';
+      el.dataset.q = w.join(" "); el.dataset.y = c.year || "";
     };
     if (mkCache[k]) return done(mkCache[k]);
     var q = sb.from(CARS).select("key,price").gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
@@ -856,6 +858,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (el.dataset.act === "ask") askAI(dc);
     if (el.dataset.act === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
     if (el.dataset.act === "history") openHistory(dc);
+    if (el.dataset.act === "compare") {   // the similar cars the market check used, in their own tab, cheapest first
+      var mk = $("mkCheck"), y = +mk.dataset.y || null, t = newTab();
+      t.f = { q: mk.dataset.q, qText: mk.dataset.q, picked: [], yearFrom: y ? y - 1 : null, yearTo: y ? y + 1 : null, market: "all" };
+      t.name = mk.dataset.q + (y ? " " + (y - 1) + "–" + (y + 1) : "");
+      tabs.push(t); saveTabs(); $("detBack").onclick(); $("sort").value = "price"; open(t);
+    }
   };
   document.addEventListener("keydown", function (e) { if (!$("det").hidden && $("lb").hidden && e.key === "Escape") $("detBack").onclick(); });
 

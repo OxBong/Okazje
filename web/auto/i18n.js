@@ -82,6 +82,7 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^See these (\d+) cars in a new tab$/, "Pokaż te auta ($1) w nowej karcie"],
     [/^(🚩 )?This VIN (.+)$/, function (m, f, b) { return (f || "") + "Ten VIN " + ({ "fails the check-digit test (typo or fake)": "nie przechodzi testu cyfry kontrolnej (literówka albo fałszywy)", "contains the letters I, O or Q, which a real VIN never has": "zawiera litery I, O lub Q, których prawdziwy VIN nigdy nie ma" }[b] || b.replace(/^is (\d+) characters long instead of 17$/, "ma $1 znaków zamiast 17")); }],
     [/^(?:.*, )?(?:made in|model year) .*$/, function (m) { return m.replace(/made in /, "wyprodukowany: ").replace(/model year /, "rocznik modelu "); }],
     [/^The government check needs VIN \+ plate \+ first registration date; (the date|the plate|the plate and date) isn’t in the listing, ask the seller\. It shows inspection mileage readings, damage records and owners\.$/, function (m, w) { return "Sprawdzenie na gov.pl wymaga VIN, numeru rejestracyjnego i daty pierwszej rejestracji; " + ({ "the date": "daty", "the plate": "numeru rejestracyjnego", "the plate and date": "numeru i daty" })[w] + " nie ma w ogłoszeniu, zapytaj sprzedającego. Pokazuje odczyty licznika z przeglądów, szkody i właścicieli."; }],
