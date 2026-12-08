@@ -70,7 +70,7 @@ textarea { resize: vertical; min-height: 64px; }
 .car.dim { opacity: .55; }
 .gal { position: relative; aspect-ratio: 4 / 3; background: var(--soft); display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
 .gal::-webkit-scrollbar { display: none; }
-.gal img { flex: none; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; cursor: zoom-in; }
+.gal img { flex: none; width: 100%; height: 100%; object-fit: cover; object-position: 50% 75%; scroll-snap-align: start; cursor: zoom-in; }
 .gal .none { margin: auto; color: var(--muted); font-size: 13px; }
 .galwrap { position: relative; }
 .galwrap .cnt { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.65); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
@@ -157,7 +157,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .cmp th { position: sticky; left: 0; background: var(--surface); text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; white-space: nowrap; z-index: 1; }
 .cmp td { padding: 8px 12px; border-left: 1px solid var(--line); min-width: 210px; max-width: 260px; vertical-align: top; }
 .cmp tr + tr td, .cmp tr + tr th { border-top: 1px solid var(--line); }
-.cmp td.top img, .cmp .noimg { width: 100%; aspect-ratio: 4/3; max-height: 190px; object-fit: cover; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--muted); cursor: pointer; }
+.cmp td.top img, .cmp .noimg { width: 100%; aspect-ratio: 4/3; max-height: 190px; object-fit: cover; object-position: 50% 75%; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--muted); cursor: pointer; }
 .cmp td.top b { display: block; margin: 8px 0; cursor: pointer; } .cmp td.top .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .cmp td.best { color: var(--good); font-weight: 700; } .cmp td.empty { padding: 30px; color: var(--muted); }
 .fuelu { font-size: 13px; color: var(--ink); } .fuelu > span { color: var(--muted); font-size: 12px; } .fuelu .hint { margin-top: 2px; }
@@ -179,7 +179,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .det-in { max-width: 1180px; margin: 0 auto; padding: 8px 16px 56px; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 22px; align-items: start; }
 @media (max-width: 860px) { .det-in { grid-template-columns: minmax(0,1fr); } }
 .big { aspect-ratio: 4 / 3; background: var(--soft); border-radius: var(--r); overflow: hidden; display: grid; place-items: center; position: relative; }
-.big img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+.big img { width: 100%; height: 100%; object-fit: contain; background: #05070c; cursor: zoom-in; }
 .big .nav { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: rgba(0,0,0,.55); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; cursor: pointer; }
 .big .nav.l { left: 10px; } .big .nav.r { right: 10px; }
 .big .cnt { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.65); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
