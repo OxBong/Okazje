@@ -83,6 +83,9 @@ textarea { resize: vertical; min-height: 64px; }
 .pr b { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .pr span { font-size: 12px; color: var(--muted); }
 .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.galwrap .flag { position: absolute; right: 10px; top: 10px; background: #e5484d; border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; color: #fff; }
+.tag.c-new { color: #3dd68c; } .tag.c-repaired { color: #f5a524; } .tag.c-damaged { color: #ff6b6b; font-weight: 700; }
+.flags { display: grid; gap: 6px; } .flags div { background: rgba(229,72,77,.12); border: 1px solid rgba(229,72,77,.4); border-radius: 10px; padding: 6px 10px; font-size: 13px; }
 .tag { background: var(--soft); border-radius: 8px; padding: 2px 8px; font-size: 12px; color: var(--muted); font-weight: 500; }
 .verdict { border-radius: 12px; padding: 10px 12px; font-size: 14px; background: var(--soft); }
 .verdict .p { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; margin-right: 6px; background: var(--line); }
@@ -225,6 +228,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <label class="f"><span class="lab">Engine to (cm³)</span><input id="fCcMax" type="number" inputmode="numeric" placeholder="2000"></label>
       <label class="f"><span class="lab">Listed</span><select id="fDays"><option value="0">Any time</option><option value="1">Last 24 h</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option></select></label>
       <label class="f"><span class="lab">Gearbox</span><select id="fGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
+      <div class="f s6"><span class="lab">Condition (none = any)</span><div class="checks" id="fCond">
+        <label><input type="checkbox" value="new">New</label><label><input type="checkbox" value="used">Used</label><label><input type="checkbox" value="repaired">Repaired / after accident</label><label><input type="checkbox" value="damaged">Damaged</label>
+      </div></div>
       <div class="f s6"><span class="lab">Fuel (none = any)</span><div class="checks" id="fFuel">
         <label><input type="checkbox" value="petrol">Petrol</label><label><input type="checkbox" value="lpg">Petrol + LPG</label><label><input type="checkbox" value="diesel">Diesel</label><label><input type="checkbox" value="hybrid">Hybrid</label><label><input type="checkbox" value="electric">Electric</label>
       </div></div>
@@ -344,6 +350,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     $("fYearFrom").value = f.yearFrom || ""; $("fYearTo").value = f.yearTo || ""; $("fKm").value = f.kmMax || ""; $("fGear").value = f.gearbox || "any";
     $("fAvoid").value = f.avoid || ""; $("fWant").value = t.want || ""; $("fAuto").checked = !!t.auto; $("fNotify").checked = !!t.notify;
     $("fFuel").querySelectorAll("input").forEach(function (i) { i.checked = (f.fuels || []).indexOf(i.value) >= 0; });
+    $("fCond").querySelectorAll("input").forEach(function (i) { i.checked = (f.conds || []).indexOf(i.value) >= 0; });
     $("fSrc").querySelectorAll("input").forEach(function (i) { i.checked = (f.src || []).indexOf(i.value) >= 0; });
     $("fRegion").querySelectorAll("input").forEach(function (i) { i.checked = (f.regions || []).indexOf(i.value) >= 0; });
     search(true);
@@ -356,6 +363,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"),
       days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
+      conds: [].map.call($("fCond").querySelectorAll("input:checked"), function (i) { return i.value; }),
       src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }),
       regions: [].map.call($("fRegion").querySelectorAll("input:checked"), function (i) { return i.value; }), avoid: $("fAvoid").value.trim() };
     drawTabs(); saveTabs();
@@ -390,7 +398,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function search(reset) {
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
-    var q = Q.apply(sb.from("cars").select("key,src,title,price,year,mileage,fuel,gearbox,engine,power,city,region,url,image,photos,first_seen", { count: reset ? "exact" : undefined }), cur.f);
+    var q = Q.apply(sb.from("cars").select("key,src,title,price,year,mileage,fuel,gearbox,engine,power,city,region,url,image,photos,first_seen,cond,flags", { count: reset ? "exact" : undefined }), cur.f);
     q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
     if (reset) $("count").textContent = "Searching…";
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
@@ -413,6 +421,13 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function draw() {
     $("grid").innerHTML = cars.length ? cars.map(card).join("") : '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>';
   }
+  var COND = { new: "New", repaired: "Repaired", damaged: "Damaged" };
+  function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
+  function redFlags(c) {   // automatic checks + Claude's own red flag
+    var v = verdicts[cur.id + c.key], fl = (c.flags || []).slice();
+    var m = v && v.analysis && v.analysis.match(/RED FLAG:\s*([^\n]+)/i); if (m) fl.unshift("Claude: " + m[1].trim());
+    return fl;
+  }
   function card(c) {
     var v = verdicts[cur.id + c.key], k = v ? kind(v.verdict) : "wait";
     var tags = [c.year, c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : null, FUEL[c.fuel], c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : null, c.engine, c.power, c.city].filter(Boolean);
@@ -424,10 +439,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       : '<button class="btn small vbtn" data-act="ask">Ask Claude for a verdict</button>';
     return '<article class="car" data-key="' + esc(c.key) + '">' +
       '<div class="galwrap"><div class="gal">' + (c.image ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">' : '<span class="none">No photo</span>') + '</div>' +
-      '<span class="src">' + esc(c.src) + '</span><span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
+      '<span class="src">' + esc(c.src) + '</span>' + (redFlags(c).length ? '<span class="flag" title="' + esc(redFlags(c).join("\n")) + '">🚩 ' + redFlags(c).length + '</span>' : "") + '<span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
       '<div class="body"><h3 data-act="open">' + esc(c.title) + '</h3>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + vb +
+      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + vb +
       (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
       '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a></div></div></article>';
@@ -465,7 +480,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var busy = dc.loading ? '<span class="loading">Loading all photos and details from ' + esc(c.src) + '…</span>' : "";
     $("detSide").innerHTML = '<section class="sheet" data-key="' + esc(c.key) + '"><span class="tag" style="justify-self:start">' + esc(c.src) + '</span><h2>' + esc(c.title) + '</h2>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+      (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '</section>' +
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
@@ -489,7 +505,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
           if (d.specs && Object.keys(d.specs).length) up.specs = d.specs;
         }
         dc.loading = false;
-        if (Object.keys(up).length) { Object.assign(dc, up); if (up.photos) c.photos = up.photos; sb.from("cars").update(up).eq("key", c.key).then(function () {}); }
+        if (Object.keys(up).length) { Object.assign(dc, up); var ins = P.inspect(dc); up.cond = dc.cond = c.cond = ins.cond; up.flags = dc.flags = c.flags = ins.flags; if (up.photos) c.photos = up.photos; sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } }); }
         else toast("Couldn\u2019t read the listing" + (res && res.status ? " (" + res.status + ")" : ""));
         drawDet();
       });

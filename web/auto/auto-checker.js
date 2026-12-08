@@ -199,8 +199,33 @@
   }
 
 
+  // ---- condition (new / used / repaired / damaged) and red flags, from the title, the site's specs and the description ----
+  var DAMAGED = /uszkodzon|do naprawy|rozbit|na cz[eę][sś]ci|nie ?odpala|zatarty|niesprawn|zalan|po po[zż]arze|spalon|\bdamaged\b|salvage/,
+      REPAIRED = /powypadk|po wypadku|po kolizji|po st[lł]uczce|po szkodzie|po dzwonie|naprawian|po naprawie|wymienion\w* (b[lł]otnik|drzwi|mask|pas|zderzak|maska)|szpachl|accident/,
+      PAINT = /lakierowan|malowan|po lakierniku|grubo[sś][cć] lakieru/,
+      CLEAN = /bezwypadk|nieuszkodzon|nie ?by[lł] bity|bez wypadk|nie ?malowan|orygina\w* lakier|w oryginale|no accident|accident.?free/;
+  function inspect(c) {
+    var sp = c.specs || {}, spec = Object.keys(sp).map(function (k) { return norm(k) + ": " + norm(sp[k]); }).join("\n");
+    var title = norm(c.title), desc = norm(c.descr || c.desc || ""), all = title + "\n" + spec + "\n" + desc;
+    var cond = "used", flags = [];
+    var specSaysDamaged = /(uszkodzon\w*|stan techniczny|damaged|stan)\s*:\s*(tak|uszkodzon|yes|damaged)/.test(spec);
+    var specSaysClean = /(uszkodzon\w*|damaged)\s*:\s*(nie|no)\b|stan techniczny: nieuszkodzon|bezwypadkowy\s*:\s*(tak|yes)/.test(spec);
+    if (/stan\s*:\s*now|condition\s*:\s*new|(typ ogloszenia|offer type)\s*:\s*now/.test(spec)) cond = "new";
+    if (REPAIRED.test(title + "\n" + spec + "\n" + desc.replace(CLEAN, ""))) cond = "repaired";
+    if (specSaysDamaged || DAMAGED.test(title) || DAMAGED.test(desc.replace(/nieuszkodzon\w*|nie (jest |byl )?uszkodzon\w*/g, ""))) cond = "damaged";
+    var claimsClean = specSaysClean || CLEAN.test(all);
+    if (specSaysClean && DAMAGED.test(title)) flags.push("Site says not damaged, but the title says otherwise");
+    else if (claimsClean && (cond === "damaged" || cond === "repaired")) flags.push("Says accident-free, but the listing also mentions damage or repairs");
+    else if (claimsClean && PAINT.test(desc.replace(/nie ?malowan\w*|nie ?lakierowan\w*/g, ""))) flags.push("Says accident-free, but mentions repainted parts");
+    if (/sprowadzon\w* z (usa|stan|ameryki|kanady)|\busa\b|copart|iaai/.test(all)) flags.push("Imported from the USA: these are often insurance write-offs, check the VIN history");
+    var age = c.year ? new Date().getFullYear() - c.year : 0;
+    if (c.mileage && age >= 8 && c.mileage / age < 5000) flags.push("Very low mileage for its age (" + Math.round(c.mileage / age).toLocaleString("pl-PL") + " km a year): possible rolled-back odometer");
+    if (/anglik|kierownic\w* po prawej|\buk\b.*prawostronn/.test(all)) flags.push("Right-hand drive (UK car)");
+    return { cond: cond, flags: flags };
+  }
+
   // The page (desktop app) uses the same readers to open a listing itself; everything below runs only on the server
-  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings };
+  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect };
   if (!B || B.platform !== "server") return;
 
   // ---- one car -> one row in "cars" ----
@@ -211,6 +236,7 @@
       engine: c.engine ? String(c.engine).slice(0, 30) : null, power: c.power ? String(c.power).slice(0, 30) : null,
       city: c.city || null, region: regionName(c.region), url: c.url, image: c.image || null, last_seen: nowIso() };
     if (c.specs) r.specs = c.specs;
+    var ins = inspect(c); r.cond = ins.cond; r.flags = ins.flags;
     return r;
   }
   async function save(cars) {
@@ -221,7 +247,12 @@
     var keys = rows.map(function (r) { return r.key; });
     var old = await sb.from("cars").select("key").in("key", keys);
     var known = {}; (old.data || []).forEach(function (x) { known[x.key] = 1; });
-    must(await sb.from("cars").upsert(rows, { onConflict: "user_id,key" }));
+    var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
+    if (up.error && /cond|flags/.test(up.error.message || "")) {   // the cond/flags columns aren't added yet (supabase/auto.sql): save without them
+      rows.forEach(function (r) { delete r.cond; delete r.flags; });
+      up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
+    }
+    must(up);
     return rows.filter(function (r) { return !known[r.key]; }).length;   // how many were new
   }
 
@@ -345,7 +376,9 @@
     car.photos = d.photos.length ? d.photos : car.image ? [car.image] : [];
     car.descr = d.desc || car.descr || "";
     car.specs = Object.assign({}, car.specs || {}, d.specs);
-    await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs }).eq("key", car.key);
+    var ins = inspect(car); car.cond = ins.cond; car.flags = ins.flags;
+    var u = await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs, cond: car.cond, flags: car.flags }).eq("key", car.key);
+    if (u.error) await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs }).eq("key", car.key);
     return car;
   }
 
@@ -359,7 +392,7 @@
   async function judge(car, tab, topic) {
     try { await details(car); } catch (e) { B.log("CheckerAuto details: " + e.message); }
     var hit = { name: car.title + (car.year ? " (" + car.year + ")" : ""), price: car.price, city: car.city, url: car.url, year: car.year, mileage: car.mileage,
-      fuel: car.fuel, gearbox: car.gearbox, engine: car.engine, power: car.power, body: car.body, photos: car.photos || [], fullDesc: car.descr || "" };
+      fuel: car.fuel, gearbox: car.gearbox, engine: car.engine, power: car.power, body: car.body, photos: car.photos || [], fullDesc: car.descr || "", flags: car.flags || [] };
     var cl = (await window.DB.getSetting("autoClaude").catch(function () { return null; })) || {};
     var v = await B.carVerdict(hit, Q.describe(tab.f, tab.want) + ". Judge this exact used car for this buyer: is it what they want, is the price fair for its year, mileage and engine in Poland, and is it safe to buy.", { perDay: cl.perDay, model: cl.model }).catch(function () { return null; });
     if (v && st) { var day = new Date().toISOString().slice(0, 10); if (st.vday !== day) { st.vday = day; st.vn = 0; } st.vn++; }

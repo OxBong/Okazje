@@ -27,6 +27,7 @@
     if (f.days) qb = qb.gte("first_seen", new Date(Date.now() - f.days * 864e5).toISOString());
     if (f.fuels && f.fuels.length) qb = qb.in("fuel", f.fuels);
     if (f.gearbox && f.gearbox !== "any") qb = qb.eq("gearbox", f.gearbox);
+    if (f.conds && f.conds.length) qb = f.conds.indexOf("used") >= 0 ? qb.or("cond.is.null,cond.in.(" + f.conds.join(",") + ")") : qb.in("cond", f.conds);   // older rows have no condition yet: count them as used
     if (f.regions && f.regions.length) qb = qb.in("region", f.regions);
     if (f.src && f.src.length) qb = qb.in("src", f.src);
     if (opt && opt.since) qb = qb.gte("first_seen", opt.since);
@@ -43,6 +44,7 @@
     if (f.bodies && f.bodies.length) p.push("body: " + f.bodies.join("/"));
     if (f.fuels && f.fuels.length) p.push("fuel: " + f.fuels.join("/"));
     if (f.gearbox && f.gearbox !== "any") p.push("gearbox: " + f.gearbox);
+    if (f.conds && f.conds.length) p.push("condition: " + f.conds.join(" or "));
     if (f.regions && f.regions.length) p.push("regions: " + f.regions.join(", "));
     if (f.avoid) p.push("avoid: " + f.avoid);
     if (want) p.push("buyer's notes: " + want);

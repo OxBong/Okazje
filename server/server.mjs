@@ -135,12 +135,14 @@ async function carVerdict(hit, criteria, opts = {}) {
 Answer in exactly this shape:
 Line 1: BUY, MAYBE or SKIP, then one short sentence why (max 200 characters). If MAYBE but the buyer should look at it now (rare, strong deal), start with "MAYBE (worth a look)".
 Blank line, then "Details:" and 4-8 short lines starting with "- ": price vs typical Polish market price for this model, year, mileage and engine; known weak points of this engine/gearbox/model year; what each photo shows (say photo numbers: rust, paint or panel-gap differences, dents, tyres, interior wear vs the mileage, dashboard warning lights, odometer matching the stated mileage, stock or mismatched photos); red flags (import without docs, "anglik", too cheap = scam, deposit requests, damaged, no service history, mileage that looks rolled back); and a fair offer price in zl.
+If anything suggests damage or repairs the seller doesn't admit (listing says accident-free but photos or text say otherwise, repainted panels, uneven gaps, airbag light, salvage import), make the first Details line "- 🚩 RED FLAG: " plus what and why (say "might be" when it's only from a photo).
 Blank line, then "Ask the seller:" and one short message in Polish starting "Dzień dobry," asking only what the listing doesn't answer, always including the VIN, registration number and first registration date (to check on historiapojazdu.gov.pl). No price offer in it.
 Buyer wants: ${criteria}
 Listing: ${hit.name}
 Price: ${hit.price} zl${hit.city ? " in " + hit.city : ""}
 Facts: ${facts || "see description"}
 Description: ${hit.fullDesc || hit.desc || ""}
+Automatic checks flagged: ${(hit.flags || []).join("; ") || "nothing"}
 Link: ${hit.url}
 `;
   const pdir = path.join(os.tmpdir(), "checkerauto-photos");
