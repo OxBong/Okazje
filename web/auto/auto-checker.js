@@ -129,10 +129,27 @@
     }
     var re = /https:\/\/[a-z0-9.-]*apollo\.olxcdn\.com[^"'\s\\<>)]+\/image[^"'\s\\<>)]*/g, m;
     while ((m = re.exec(t))) add(m[0]);
-    var desc = "";
+    var desc = "", specs = {}, nSpecs = 0, extra = {};
+    function lv(x) {   // one spec row: {label, value} in its many shapes
+      if (!x || typeof x !== "object") return null;
+      var l = x.label || x.name || x.title, v = x.displayValue != null ? x.displayValue : x.value != null ? x.value : x.values;
+      if (v && typeof v === "object") v = Array.isArray(v) ? v.map(function (y) { return y && (y.label || y.name || y.value) || y; }).join(", ") : v.label || v.name || v.value;
+      return typeof l === "string" && v != null && typeof v !== "object" && String(v).length < 200 ? [l.trim(), String(v).trim()] : null;
+    }
     jsonBlobs(html).forEach(function (r) {
       walk(r, function (o) {
         if (typeof o.description === "string" && o.description.length > desc.length) desc = o.description;
+        ["details", "parameters", "params", "attributes", "specs", "technicalData", "mainFeatures"].forEach(function (k) {
+          var a = o[k]; if (!Array.isArray(a) || a.length < 3) return;
+          var m = {}, n = 0; a.forEach(function (x) { var p = lv(x); if (p && p[1]) { m[p[0]] = p[1]; n++; } });
+          if (n > nSpecs) { specs = m; nSpecs = n; }
+        });
+        if (/Car|Vehicle/.test([].concat(o["@type"] || []).join(" "))) {
+          [["color", "Colour"], ["numberOfDoors", "Doors"], ["vehicleEngine", "Engine"], ["bodyType", "Body"], ["vehicleIdentificationNumber", "VIN"], ["numberOfPreviousOwners", "Previous owners"], ["itemCondition", "Condition"]].forEach(function (f) {
+            var v = o[f[0]]; if (v && typeof v === "object") v = v.name || v.engineDisplacement && (v.engineDisplacement.value || v.engineDisplacement) || null;
+            if (v != null && typeof v !== "object") extra[f[1]] = String(v).replace(/^https?:\/\/schema\.org\//, "");
+          });
+        }
         if (!photos.length) [].concat(o.image || o.images || o.photos || []).forEach(function (x) {
           var u = typeof x === "string" ? x : x && (x.url || x.contentUrl || x.src);
           if (typeof u === "string" && /^https:\/\/.+\.(jpe?g|webp|png)|image/i.test(u)) add(u);
@@ -141,16 +158,20 @@
     });
     if (!photos.length) { var og = html.match(/property="og:image"\s+content="([^"]+)"/); if (og) add(og[1]); }
     if (!desc) { var od = html.match(/property="og:description"\s+content="([^"]+)"/); if (od) desc = od[1]; }
-    return { photos: photos.slice(0, 8), desc: desc.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().slice(0, 3000) };
+    Object.keys(extra).forEach(function (k) { if (!specs[k]) specs[k] = extra[k]; });
+    desc = desc.replace(/<br\s*\/?>|<\/p>|<\/li>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
+    return { photos: photos.slice(0, 10), desc: desc.slice(0, 6000), specs: specs };
   }
 
 
   // ---- one car -> one row in "cars" ----
   function row(c) {
-    return { user_id: window.DB.uid, key: c.id, src: c.src, title: String(c.title).slice(0, 160), make: c.make || null, model: c.model || null,
+    var r = { user_id: window.DB.uid, key: c.id, src: c.src, title: String(c.title).slice(0, 160), make: c.make || null, model: c.model || null,
       price: num(c.price), year: num(c.year), mileage: num(c.mileage), fuel: fuelCode(c.fuel), gearbox: gearCode(c.gearbox), body: c.body || null,
       engine: c.engine ? String(c.engine).slice(0, 30) : null, power: c.power ? String(c.power).slice(0, 30) : null,
       city: c.city || null, region: regionName(c.region), url: c.url, image: c.image || null, last_seen: nowIso() };
+    if (c.specs) r.specs = c.specs;
+    return r;
   }
   async function save(cars) {
     var rows = cars.filter(function (c) { return c && c.price && c.url && c.title; }).map(row);
@@ -177,12 +198,13 @@
       var pr = {}; (o.params || []).forEach(function (p) { pr[p.key] = p.value ? (p.value.label || p.value.key || p.value.value) : ""; });
       var pp = (o.params || []).find(function (p) { return p.key === "price"; });
       if (!pick(pr, /^year$|mil(e)?age/)) return null;   // not a car
-      var ph = (o.photos || [])[0];
+      var ph = (o.photos || [])[0], specs = {};
+      (o.params || []).forEach(function (p) { if (p.key !== "price" && p.name && p.value && (p.value.label || p.value.key)) specs[p.name] = String(p.value.label || p.value.key); });
       return { src: "OLX", id: "olx:" + o.id, title: o.title, url: o.url, price: pp && pp.value ? pp.value.value : null,
         city: o.location && o.location.city ? o.location.city.name : null, region: o.location && o.location.region ? o.location.region.name : null,
         model: pr.model || null, year: pick(pr, /^year$/), mileage: pick(pr, /mil(e)?age/), fuel: pick(pr, /petrol|fuel/), gearbox: pick(pr, /transmission|gearbox/),
         engine: pick(pr, /enginesize|engine_capacity/), power: pick(pr, /enginepower|engine_power/), body: pick(pr, /car_body|body/),
-        image: ph ? ph.link.replace("{width}", "640").replace("{height}", "480").replace(":443/", "/") : null };
+        specs: specs, image: ph ? ph.link.replace("{width}", "640").replace("{height}", "480").replace(":443/", "/") : null };
     }).filter(Boolean);
   }
   async function otoPage(band, page) {
@@ -274,13 +296,14 @@
 
   // ---- photos + description of one listing (on demand, and before every verdict) ----
   async function details(car) {
-    if (car.photos && car.photos.length && car.descr) return car;
+    if (car.photos && car.photos.length && car.descr && car.specs) return car;
     var r = await B.fetchText(car.url);
     if (r.status >= 400 || blocked(r)) throw new Error(blocked(r) ? "the site blocked the page" : "HTTP " + r.status);
     var d = listingDetails(r.text);
     car.photos = d.photos.length ? d.photos : car.image ? [car.image] : [];
     car.descr = d.desc || car.descr || "";
-    await sb.from("cars").update({ photos: car.photos, descr: car.descr }).eq("key", car.key);
+    car.specs = Object.assign({}, car.specs || {}, d.specs);
+    await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs }).eq("key", car.key);
     return car;
   }
 
@@ -335,7 +358,7 @@
         var c = await sb.from("cars").select("*").eq("key", j.key).maybeSingle();
         if (!c.data) continue;
         try {
-          if (j.kind === "photos") await details(c.data);
+          if (j.kind === "photos" || j.kind === "details") await details(c.data);
           else {
             var tab = tabs.find(function (t) { return t.id === j.tab; }) || { id: j.tab || "any", name: "", f: {} };
             if (!(await judge(c.data, tab, null))) await sb.from("car_verdicts").upsert({ user_id: window.DB.uid, tab: tab.id, key: j.key, verdict: "ERROR Claude didn't answer (daily limit or not logged in on the server). Try again later.", analysis: null });
