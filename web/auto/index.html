@@ -521,7 +521,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       $("more").hidden = r.data.length < PAGE;
       loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
       // cars whose full listing (description, condition) wasn't read yet: ask the home server to read them first
-      var want = r.data.filter(function (c) { return !c.cond; }).map(function (c) { return c.key; }).slice(0, 40);
+      var want = r.data.map(function (c) { return c.key; }).slice(0, 40);   // the database keeps only those not read yet
       if (want.length) sb.rpc("car_want_details", { keys: want }).then(function () {}, function () {});
     });
   }
