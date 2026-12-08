@@ -152,6 +152,16 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .filt details[open] .fsum { margin-bottom: 12px; }
 .filt .checks label { padding: 5px 10px; font-size: 13px; }
 .setp-in.wide { max-width: 1180px; }
+.cmpwrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.cmp { border-collapse: collapse; min-width: 100%; font-size: 13px; }
+.cmp th { position: sticky; left: 0; background: var(--surface); text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; white-space: nowrap; z-index: 1; }
+.cmp td { padding: 8px 12px; border-left: 1px solid var(--line); min-width: 210px; max-width: 260px; vertical-align: top; }
+.cmp tr + tr td, .cmp tr + tr th { border-top: 1px solid var(--line); }
+.cmp td.top img, .cmp .noimg { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--muted); cursor: pointer; }
+.cmp td.top b { display: block; margin: 8px 0; cursor: pointer; } .cmp td.top .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.cmp td.best { color: var(--good); font-weight: 700; } .cmp td.empty { padding: 30px; color: var(--muted); }
+.btn.pick.on { background: var(--warn-soft); color: var(--warn); }
+#selN { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; margin-left: 4px; font-size: 12px; }
 .setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
 @media (max-width: 420px) { .setgrid { grid-template-columns: minmax(0,1fr); } }
 .sheet h3 { font-size: 17px; }
@@ -204,7 +214,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <header class="top"><div class="top-in">
   <div class="brand"><span class="logo"><svg><use href="#car"/></svg></span>
     <div><h1>CheckerAuto</h1><div class="sync" id="sync"><i></i><span>Loading…</span></div></div></div>
-  <div class="topbtns"><button class="btn pill small" id="refreshTop" title="Load the newest data">↻ Refresh</button><button class="btn pill small primary" id="checkBtn">Check now</button><button class="btn pill small" id="setBtn">Settings</button></div>
+  <div class="topbtns"><button class="btn pill small" id="selBtn" title="Your selected cars, side by side">★ Selected <b id="selN">0</b></button><button class="btn pill small" id="refreshTop" title="Load the newest data">↻ Refresh</button><button class="btn pill small primary" id="checkBtn">Check now</button><button class="btn pill small" id="setBtn">Settings</button></div>
 </div></header>
 <nav class="tabs"><div class="tabs-in" id="tabs"></div></nav>
 
@@ -289,6 +299,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <div class="acts"><button class="btn small" id="logout">Log out</button><a class="btn small" href="https://oxbong.github.io/Okazje/" target="_blank" rel="noopener">Open Okazje</a></div>
     </section>
   </div>
+</div></div>
+
+<div class="setp" id="selp" hidden><div class="setp-in wide">
+  <div class="setp-top"><h2>Selected cars <span id="selCount"></span></h2><div class="acts"><button class="btn small primary" id="selXls">Export to Excel</button><button class="btn small" id="selClear">Clear all</button><button class="x" id="selClose" aria-label="Close">×</button></div></div>
+  <div class="hint">Best price, mileage, year and power are in green. Click a car for everything about it. The Excel file has the photos, all the details, and cost columns (tax, insurance, fuel, first-year total) you can edit.</div>
+  <div class="cmpwrap"><table class="cmp" id="selTable"></table></div>
 </div></div>
 
 <div class="det" id="det" hidden>
@@ -468,7 +484,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (tags.length || c.cond ? '<div class="tags">' + condTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + vb +
       (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
-      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a></div></div></article>';
+      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' + pickBtn(c) + '</div></div></article>';
   }
   function job(kind, c) { return sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: kind }); }
   function refreshCar(c, tries) {   // wait for the server to add the photos
@@ -505,7 +521,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
       (tags.length || c.cond ? '<div class="tags">' + condTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
-      '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '</section>' +
+      '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
     $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
@@ -551,6 +567,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   $("detThumbs").onclick = function (e) { if (e.target.dataset.i) { dI = +e.target.dataset.i; drawDet(); } };
   $("detSide").onclick = function (e) {
     var el = e.target.closest("[data-act]"); if (!el || !dc) return;
+    if (el.dataset.act === "pick") return selToggle(dc, drawDet);
     if (el.dataset.act === "ask") { delete verdicts[cur.id + dc.key]; pending[cur.id + dc.key] = 1; drawDet(); job("verdict", dc); }
     if (el.dataset.act === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
   };
@@ -561,6 +578,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var art = el.closest(".car"), c = cars.find(function (x) { return x.key === art.dataset.key; }); if (!c) return;
     var a = el.dataset.act;
     if (a === "open") return openCar(c);
+    if (a === "pick") return selToggle(c, draw);
     if (a === "photos") {
       if (c.photos && c.photos.length) return openLb(c.photos, 0);
       openLb([c.image], 0); lbWait = c.key; $("lbNo").textContent = "Loading all photos…";
@@ -630,6 +648,142 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }, 6000);
   };
 
+  // ---- Selected cars: pick cars from any tab, compare them side by side, export to Excel ----
+  var sel = [];
+  try { sel = JSON.parse(localStorage.autoSel || "[]"); } catch (e) { sel = []; }
+  function isSel(key) { return sel.some(function (s) { return s.key === key; }); }
+  function selBadge() { $("selN").textContent = sel.length; }
+  function selSave() { localStorage.autoSel = JSON.stringify(sel); DB.setSetting("autoSelected", sel).catch(function () {}); selBadge(); if (!$("selp").hidden) selDraw(); }
+  function snap(r) {
+    var v = verdicts[cur.id + r.key];
+    return { key: r.key, src: r.src, title: r.title, url: r.url, price: r.price, year: r.year, mileage: r.mileage, fuel: r.fuel, gearbox: r.gearbox,
+      engine: r.engine, engine_cc: r.engine_cc, power: r.power, power_hp: r.power_hp, body: r.body, cond: r.cond, flags: r.flags || [], city: r.city, region: r.region,
+      image: r.image || (r.photos && r.photos[0]) || null, photos: (r.photos || []).slice(0, 4), specs: r.specs || null, descr: String(r.descr || "").slice(0, 1500),
+      first_seen: r.first_seen, verdict: v ? v.verdict : null, at: new Date().toISOString() };
+  }
+  function selToggle(c, after) {
+    if (isSel(c.key)) { sel = sel.filter(function (s) { return s.key !== c.key; }); selSave(); toast("Removed from Selected"); return after && after(); }
+    sel.push(snap(c)); selSave(); toast("Added to Selected (" + sel.length + ")"); after && after();
+    sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r) {   // keep a full copy: listings disappear from the sites
+      if (!r.data) return; var i = sel.findIndex(function (s) { return s.key === c.key; }); if (i < 0) return;
+      var s = snap(Object.assign({}, c, r.data)); s.verdict = s.verdict || sel[i].verdict; sel[i] = s; selSave();
+    });
+  }
+  function pickBtn(c) { var on = isSel(c.key); return '<button class="btn small pick' + (on ? " on" : "") + '" data-act="pick">' + (on ? "★ Selected" : "☆ Select") + '</button>'; }
+  var SEL_ROWS = [
+    ["Price", function (c) { return c.price ? zl(c.price) : ""; }, "price", 1],
+    ["Year", function (c) { return c.year || ""; }, "year", -1],
+    ["Mileage", function (c) { return c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : ""; }, "mileage", 1],
+    ["Fuel", function (c) { return FUEL[c.fuel] || ""; }],
+    ["Gearbox", function (c) { return c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : ""; }],
+    ["Engine", function (c) { return c.engine || (c.engine_cc ? c.engine_cc + " cm³" : ""); }],
+    ["Power", function (c) { return c.power || (c.power_hp ? c.power_hp + " HP" : ""); }, "power_hp", -1],
+    ["Body", function (c) { return c.body || ""; }],
+    ["Condition", function (c) { return COND[c.cond] || (c.cond ? "" : "Used"); }],
+    ["Red flags", function (c) { return (c.flags || []).length ? "🚩 " + c.flags.join("; ") : "None found"; }],
+    ["Where", function (c) { return [c.city, c.region].filter(Boolean).join(", "); }],
+    ["Site", function (c) { return c.src; }],
+    ["Claude", function (c) { return c.verdict || ""; }],
+    ["PCC-3 tax (2%)", function (c) { return c.price ? zl(c.price * 0.02) : ""; }]
+  ];
+  function selDraw() {
+    $("selCount").textContent = sel.length ? "(" + sel.length + ")" : "";
+    if (!sel.length) { $("selTable").innerHTML = '<tr><td class="empty">Nothing selected yet. Press ☆ Select on any car in your tabs.</td></tr>'; return; }
+    var best = {}; SEL_ROWS.forEach(function (r) { if (!r[2]) return; var vals = sel.map(function (c) { return c[r[2]]; }).filter(function (v) { return v; }); if (vals.length > 1) best[r[2]] = r[3] > 0 ? Math.min.apply(null, vals) : Math.max.apply(null, vals); });
+    var h = '<tr><th></th>' + sel.map(function (c) { return '<td class="top" data-key="' + esc(c.key) + '">' + (c.image ? '<img referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">' : '<div class="noimg" data-act="open">No photo</div>') +
+      '<b data-act="open">' + esc(c.title) + '</b><div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a><button class="btn small" data-act="unpick">Remove</button></div></td>'; }).join("") + '</tr>';
+    SEL_ROWS.forEach(function (r) {
+      h += '<tr><th>' + r[0] + '</th>' + sel.map(function (c) { var good = r[2] && best[r[2]] != null && c[r[2]] === best[r[2]]; return '<td' + (good ? ' class="best"' : "") + '>' + esc(r[1](c)) + '</td>'; }).join("") + '</tr>';
+    });
+    $("selTable").innerHTML = h;
+  }
+  function openSelected() {
+    if (location.hash !== "#selected") { var w = window.open(location.href.split("#")[0] + "#selected", "checkerauto-selected"); if (w) return; }
+    selDraw(); $("selp").hidden = false;
+  }
+  $("selBtn").onclick = openSelected;
+  $("selClose").onclick = function () { if (location.hash === "#selected" && window.opener) return window.close(); $("selp").hidden = true; };
+  $("selClear").onclick = function () { if (!sel.length) return; if (!confirm("Clear all " + sel.length + " selected cars?")) return; sel = []; selSave(); draw(); };
+  $("selTable").onclick = function (e) {
+    var el = e.target.closest("[data-act]"); if (!el) return;
+    var td = el.closest("[data-key]"), c = td && sel.find(function (s) { return s.key === td.dataset.key; }); if (!c) return;
+    if (el.dataset.act === "open") openCar(c);
+    if (el.dataset.act === "unpick") { sel = sel.filter(function (s) { return s.key !== c.key; }); selSave(); draw(); }
+  };
+  window.addEventListener("storage", function (e) {   // the other window changed the list
+    if (e.key !== "autoSel") return;
+    try { sel = JSON.parse(e.newValue || "[]"); } catch (x) { sel = []; }
+    selBadge(); if (!$("selp").hidden) selDraw(); draw();
+  });
+  function loadScript(src) { return new Promise(function (ok, bad) { if (window.ExcelJS) return ok(); var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
+  async function photoB64(url) {
+    try {
+      var A = window.checkerauto;
+      if (A && A.fetchImage) { var r = await A.fetchImage(url); return r && r.b64 ? r : null; }
+      var res = await fetch(url, { referrerPolicy: "no-referrer" }); if (!res.ok) return null;
+      var b = await res.blob(), type = b.type;
+      var b64 = await new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(String(fr.result).split(",")[1]); }; fr.readAsDataURL(b); });
+      return { b64: b64, type: type };
+    } catch (e) { return null; }
+  }
+  $("selXls").onclick = async function () {
+    if (!sel.length) return toast("Select some cars first");
+    var btn = $("selXls"); btn.disabled = true; btn.textContent = "Building…";
+    try {
+      await loadScript("../vendor/exceljs.min.js");
+      var vr = await sb.from("car_verdicts").select("key,verdict,analysis,created_at").in("key", sel.map(function (c) { return c.key; })).order("created_at");
+      var vmap = {}; (vr.data || []).forEach(function (v) { vmap[v.key] = v; });
+      var wb = new ExcelJS.Workbook(); wb.creator = "CheckerAuto";
+      var ws = wb.addWorksheet("Compare", { views: [{ state: "frozen", xSplit: 2, ySplit: 1 }] });
+      var cfg = wb.addWorksheet("Settings"), det = wb.addWorksheet("Details");
+      cfg.columns = [{ width: 34 }, { width: 14 }, { width: 60 }];
+      cfg.addRows([["Your numbers (change them, the Compare sheet updates)", "", ""], ["Km per year", 12000, "how much you drive"], ["Petrol price (zł/l)", 6.2, "update to today's price"],
+        ["Diesel price (zł/l)", 6.3, ""], ["LPG price (zł/l)", 3.1, ""], ["Electricity (zł/kWh)", 1.1, "home charging"], ["Registration (zł)", 180, "plates, registration card, sticker (approx.)"]]);
+      cfg.getRow(1).font = { bold: true };
+      var COLS = [["Photo", 20], ["Car", 34], ["Link", 12], ["Site", 12], ["Price (zł)", 12], ["Year", 7], ["Mileage (km)", 12], ["Fuel", 11], ["Gearbox", 11], ["Engine (cm³)", 11], ["Power (HP)", 10], ["Body", 11],
+        ["Condition", 11], ["Red flags", 34], ["City", 14], ["Claude", 40], ["PCC-3 tax 2%", 12], ["Registration", 12], ["Insurance OC/AC per year (fill in)", 16], ["Inspection + first repairs (edit)", 16],
+        ["Fuel use l/100 km (fill in)", 13], ["Fuel per year", 12], ["Total first year", 14], ["Price per 1000 km left*", 14], ["Notes", 30]];
+      ws.columns = COLS.map(function (c) { return { header: c[0], width: c[1] }; });
+      var hr = ws.getRow(1); hr.font = { bold: true, color: { argb: "FFFFFFFF" } }; hr.alignment = { wrapText: true, vertical: "middle" }; hr.height = 36;
+      hr.eachCell(function (cell) { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2F80FF" } }; });
+      var fuelRef = { petrol: "Settings!$B$3", lpg: "Settings!$B$5", diesel: "Settings!$B$4", hybrid: "Settings!$B$3", electric: "Settings!$B$6" };
+      for (var i = 0; i < sel.length; i++) {
+        btn.textContent = "Photos " + (i + 1) + "/" + sel.length + "…";
+        var c = sel[i], n = i + 2, v = vmap[c.key], fr = fuelRef[c.fuel] || "Settings!$B$3";
+        var row = ws.addRow([null, c.title, { text: "Open", hyperlink: c.url }, c.src, c.price || null, c.year || null, c.mileage || null, FUEL[c.fuel] || "", c.gearbox || "",
+          c.engine_cc || null, c.power_hp || null, c.body || "", COND[c.cond] || "Used", (c.flags || []).join("; "), c.city || "", (v && v.verdict) || c.verdict || "",
+          { formula: "E" + n + "*2%" }, { formula: "Settings!$B$7" }, null, { formula: "ROUND(E" + n + "*5%,-2)" }, null,
+          { formula: 'IF(U' + n + '="","",ROUND(Settings!$B$2*U' + n + '/100*' + fr + ',0))' },
+          { formula: "E" + n + "+Q" + n + "+R" + n + "+N(S" + n + ")+T" + n + "+N(V" + n + ")" },
+          { formula: 'IF(G' + n + '="","",ROUND(E' + n + '/MAX(1,(300000-G' + n + ')/1000),1))' }, ""]);
+        row.height = 80; row.alignment = { vertical: "middle", wrapText: true };
+        row.getCell(3).font = { color: { argb: "FF2F80FF" }, underline: true };
+        [5, 17, 18, 19, 20, 22, 23].forEach(function (k) { row.getCell(k).numFmt = '#,##0 "zł"'; });
+        row.getCell(7).numFmt = "#,##0"; row.getCell(24).numFmt = '#,##0.0 "zł"';
+        [19, 20, 21, 25].forEach(function (k) { row.getCell(k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF4CC" } }; });
+        if ((c.flags || []).length) row.getCell(14).font = { color: { argb: "FFD92D20" }, bold: true };
+        var img = c.image ? await photoB64(c.image) : null, ext = img && /png/.test(img.type) ? "png" : img && /jpe?g/.test(img.type) ? "jpeg" : img && /gif/.test(img.type) ? "gif" : null;
+        if (ext) ws.addImage(wb.addImage({ base64: img.b64, extension: ext }), { tl: { col: 0.1, row: n - 1 + 0.1 }, ext: { width: 132, height: 98 } });
+        else if (c.image) row.getCell(1).value = { text: "Photo", hyperlink: c.image };
+        var sp = c.specs || {};
+        det.addRow([c.title]).font = { bold: true, size: 13 };
+        det.addRow([{ text: c.url, hyperlink: c.url }]);
+        Object.keys(sp).forEach(function (k) { det.addRow([k, String(sp[k])]); });
+        if (c.descr) det.addRow(["Description", c.descr]).alignment = { wrapText: true, vertical: "top" };
+        if (v && v.analysis) det.addRow(["Claude", v.analysis]).alignment = { wrapText: true, vertical: "top" };
+        det.addRow([]);
+      }
+      det.columns = [{ width: 28 }, { width: 100 }];
+      ws.autoFilter = { from: "A1", to: "Y1" };
+      ws.addRow([]); ws.addRow(["", "Yellow cells are yours to fill in or change. *Price per 1000 km left assumes the car lasts about 300,000 km."]).font = { italic: true, color: { argb: "FF667085" } };
+      var buf = await wb.xlsx.writeBuffer();
+      var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      a.download = "CheckerAuto selected " + new Date().toISOString().slice(0, 10) + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
+      toast("Excel file saved");
+    } catch (e) { toast("Couldn't build the Excel file: " + (e && e.message || e)); }
+    btn.disabled = false; btn.textContent = "Export to Excel";
+  };
+
   function start() {
     $("login").hidden = true; $("app").hidden = false;
     $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");
@@ -639,6 +793,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       open(tabs.find(function (x) { return x.id === localStorage.autoTab; }) || tabs[0]);
     });
     status(); setInterval(status, 60e3);
+    selBadge();
+    DB.getSetting("autoSelected").then(function (v) { if (Array.isArray(v)) { sel = v; localStorage.autoSel = JSON.stringify(sel); selBadge(); draw(); if (!$("selp").hidden) selDraw(); } });
+    if (location.hash === "#selected") { document.title = "CheckerAuto · Selected"; selDraw(); $("selp").hidden = false; }
     sb.channel("verdicts").on("postgres_changes", { event: "*", schema: "public", table: "car_verdicts" }, function (p) {
       var v = p.new; if (v && v.tab === cur.id) { verdicts[cur.id + v.key] = v; delete pending[cur.id + v.key]; draw(); if (dc && dc.key === v.key) drawDet(); }
     }).subscribe();
