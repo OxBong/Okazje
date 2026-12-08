@@ -395,6 +395,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 
   // ---- results from the car database ----
   var seq = 0;
+  function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
   function search(reset) {
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
@@ -404,7 +405,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
       if (my !== seq) return;
       if (r.error) { $("grid").innerHTML = '<div class="empty">Can’t read the car database: ' + esc(r.error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; $("count").textContent = ""; return; }
-      cars = cars.concat(r.data);
+      // The same car can be listed twice (dealer reposts, or on two sites): show it once, preferring the copy with a photo
+      var seen = {}; cars.forEach(function (c) { seen[fp(c)] = c; });
+      r.data.forEach(function (c) { var k = fp(c), o = seen[k]; if (!o) { seen[k] = c; cars.push(c); } else if (!o.image && c.image) { cars[cars.indexOf(o)] = c; seen[k] = c; } });
       if (reset && r.count != null) $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
       $("more").hidden = r.data.length < PAGE;
       loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
