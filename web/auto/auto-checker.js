@@ -513,6 +513,16 @@
     return { Otomoto: "otomoto", OLX: "olx", Autoplac: "autoplac", Gratka: "gratka", Sprzedajemy: "sprzedajemy" }[src] || null;
   }
   var detQ = {}, detKeys = {}, detAt = 0;
+  // when the queue runs low: the newest cars of each site whose full listing (condition is often only there) wasn't read yet
+  async function fillNewest() {
+    var names = Object.keys(lanes);
+    for (var i = 0; i < names.length; i++) {
+      var l = names[i], q = detQ[l] || (detQ[l] = []); if (q.length >= 50) continue;
+      var srcs = ["Otomoto", "OLX", "Autoplac", "Gratka", "Sprzedajemy", "AutoScout24", "AutoScout24 DE", "AutoScout24 AT", "AutoScout24 NL", "AutoScout24 BE"].filter(function (n) { return laneOf(n) === l; }); if (!srcs.length) continue;
+      var r = await sb.from("cars").select("*").in("src", srcs).is("descr", null).gte("last_seen", new Date(Date.now() - 2 * 864e5).toISOString()).order("first_seen", { ascending: false }).limit(100);
+      (r.data || []).forEach(function (c) { if (detKeys[c.key] || q.length >= 150) return; detKeys[c.key] = 1; q.push(c); });
+    }
+  }
   // cars the app showed to someone (any account) before their listing was read: read those first
   var wantAt = 0;
   async function fillWanted() {
@@ -526,13 +536,14 @@
     (r.data || []).forEach(function (c) {
       var l = laneOf(c.src); if (!l || detKeys[c.key]) return;
       var q = detQ[l] || (detQ[l] = []); if (q.length >= 400) return;
-      detKeys[c.key] = 1; q.unshift(c);
+      detKeys[c.key] = 1; c._want = 1; q.unshift(c);
     });
   }
   async function fillDetails(tabs) {
     await fillWanted().catch(function () {});
     if (Date.now() - detAt < 10 * 60e3) return;
     detAt = Date.now();
+    await fillNewest().catch(function () {});
     for (var i = 0; i < tabs.length; i++) {
       var r = await Q.apply(sb.from("cars").select("*"), tabs[i].f || {}).is("descr", null).order("first_seen", { ascending: false }).limit(100);
       (r.data || []).forEach(function (c) {
@@ -602,8 +613,8 @@
         if (L.rush) {                               // "Check now": the newest page of every market of this site
           for (var i = 0; i < newest.length; i++) { await runStep(newest[i]); if (i < newest.length - 1) await sleep(gap); }
           L.rush = false;
-        } else if (detQ[name] && detQ[name].length && (L.flip = !L.flip)) {
-          await detailStep(name);                   // every other turn: one full listing of a car your tabs show
+        } else if (detQ[name] && detQ[name].length && (detQ[name][0]._want || (L.flip = !L.flip))) {
+          await detailStep(name);                   // every other turn (every turn for cars someone is looking at): one full listing, same pace
         } else {
           var t = L.turn = (L.turn || 0) + 1;      // newest listings every 3rd page, the rest walks the backlog
           await runStep(t % 3 === 1 || !back.length ? newest[Math.floor(t / 3) % newest.length] : back[t % back.length]);
