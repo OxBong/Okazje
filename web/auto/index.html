@@ -201,7 +201,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <header class="top"><div class="top-in">
   <div class="brand"><span class="logo"><svg><use href="#car"/></svg></span>
     <div><h1>CheckerAuto</h1><div class="sync" id="sync"><i></i><span>Loading…</span></div></div></div>
-  <div class="topbtns"><button class="btn pill small primary" id="checkBtn">Check now</button><button class="btn pill small" id="setBtn">Settings</button></div>
+  <div class="topbtns"><button class="btn pill small" id="refreshTop" title="Load the newest data">↻ Refresh</button><button class="btn pill small primary" id="checkBtn">Check now</button><button class="btn pill small" id="setBtn">Settings</button></div>
 </div></header>
 <nav class="tabs"><div class="tabs-in" id="tabs"></div></nav>
 
@@ -379,7 +379,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     drawPicked(); $("fMake").value = ""; fillModels(); readForm(); search(true);
   };
   $("fPicked").onclick = function (e) { var i = e.target.dataset.i; if (i == null) return; picked.splice(+i, 1); drawPicked(); readForm(); search(true); };
-  $("refresh").onclick = function () { status(); search(true); toast("Refreshed"); };
+  $("refresh").onclick = $("refreshTop").onclick = function () { status(); search(true); toast("Refreshed"); };
 
   var searchT = null;
   document.querySelector(".filt").addEventListener("input", function () { readForm(); clearTimeout(searchT); searchT = setTimeout(function () { search(true); }, 450); });
