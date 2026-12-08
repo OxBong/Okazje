@@ -82,6 +82,7 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^Added a tab: (.+)\. You stay here\.$/, "Dodano kartę: $1. Zostajesz tutaj."],
     [/^See these (\d+) cars in a new tab$/, "Pokaż te auta ($1) w nowej karcie"],
     [/^(🚩 )?This VIN (.+)$/, function (m, f, b) { return (f || "") + "Ten VIN " + ({ "fails the check-digit test (typo or fake)": "nie przechodzi testu cyfry kontrolnej (literówka albo fałszywy)", "contains the letters I, O or Q, which a real VIN never has": "zawiera litery I, O lub Q, których prawdziwy VIN nigdy nie ma" }[b] || b.replace(/^is (\d+) characters long instead of 17$/, "ma $1 znaków zamiast 17")); }],
     [/^(?:.*, )?(?:made in|model year) .*$/, function (m) { return m.replace(/made in /, "wyprodukowany: ").replace(/model year /, "rocznik modelu "); }],
