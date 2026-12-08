@@ -1,0 +1,19 @@
+# Temporary: counts only, to see why damaged cars pass the condition filter
+name: DB check
+on:
+  push:
+    branches: [claude/project-thread-19ywsq]
+    paths: [.github/workflows/db-check.yml]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          psql "$DB" -c "select src, count(*) total, count(descr) with_descr, count(*) filter (where cond='damaged') damaged, count(*) filter (where cond='repaired') repaired, count(*) filter (where cond is null) no_cond from cars where last_seen > now()-interval '5 days' group by src order by 1"
+          psql "$DB" -c "select count(*) desc_mentions_damage_but_not_flagged from cars where descr ~* 'uszkodzon|po wypadku|powypadkow|do naprawy|na cz[eę][sś]ci|uszkodzenia' and coalesce(cond,'used') not in ('damaged','repaired')"
+          psql "$DB" -c "select src, cond, left(title,60) title, left(regexp_replace(substring(descr from '(?i).{0,60}(uszkodz|wypadk|naprawy).{0,60}'),'\s+',' ','g'),140) ctx, specs->>'Stan techniczny' st, specs->>'Uszkodzony' usz from cars where descr ~* 'uszkodzon|po wypadku|powypadkow|do naprawy' and coalesce(cond,'used') not in ('damaged','repaired') order by last_seen desc limit 15"
+          psql "$DB" -c "select count(*) from car_wanted" -c "select key from car_feed f, lateral (select 'x' key) k limit 1" || true
