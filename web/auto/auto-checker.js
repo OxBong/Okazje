@@ -55,6 +55,8 @@
     if (p == null) return null;
     if (typeof p !== "object") return num(p);
     if (p.amount) return num(p.amount.units != null ? p.amount.units : p.amount.value != null ? p.amount.value : p.amount);
+    if (p.priceRaw != null) return num(p.priceRaw);
+    if (p.priceSpecification) return priceOf({ price: [].concat(p.priceSpecification)[0] });
     return num(p.value != null ? p.value : p.price != null ? p.price : p.units);
   }
   function paramsOf(o) {
@@ -65,6 +67,8 @@
       var v = p.displayValue || p.label || (p.value && typeof p.value === "object" ? p.value.label || p.value.value : p.value) || p.normalizedValue;
       if (k && v != null) out[k] = String(v);
     });
+    if (o.brand && !out.make) out.make = String(o.brand.name || o.brand);
+    if (o.model && typeof o.model !== "object" && !out.model) out.model = String(o.model);
     if (o.vehicleModelDate || o.productionDate || o.modelDate) out.year = String(o.vehicleModelDate || o.productionDate || o.modelDate);
     if (o.mileageFromOdometer) out.mileage = String(o.mileageFromOdometer.value != null ? o.mileageFromOdometer.value : o.mileageFromOdometer);
     if (o.fuelType) out.fuel = String(o.fuelType);
@@ -72,13 +76,22 @@
     return out;
   }
   function pick(params, re) { for (var k in params) if (re.test(k)) return params[k]; return null; }
+  var EUR = 4.25;   // AutoScout24 prices are in euro
   function carFrom(src, o, base) {
-    var url = o.url || o.link || o.href || o["@id"];
-    var title = o.title || o.name;
+    // JSON-LD list items keep the url outside the car (Autoplac), offers keep it inside (Gratka)
+    if (o.item && typeof o.item === "object" && !Array.isArray(o.item) && (o.item.name || o.item.title)) o = Object.assign({}, o.item, { url: o.url || o.item.url, offers: o.item.offers || o.offers });
+    var off0 = o.offers && typeof o.offers === "object" ? [].concat(o.offers)[0] : null;
+    var url = o.url || o.link || o.href || (off0 && off0.url) || o["@id"];
+    var v = o.vehicle && typeof o.vehicle === "object" ? o.vehicle : null, tr = o.tracking && typeof o.tracking === "object" ? o.tracking : null;
+    var title = o.title || o.name || (v && [v.make, v.model, v.modelVersionInput].filter(Boolean).join(" "));
+    if (v) o = Object.assign({}, o, { fuelType: o.fuelType || v.fuel, vehicleTransmission: o.vehicleTransmission || v.transmission,
+      mileageFromOdometer: tr && tr.mileage || v.mileageInKm, vehicleModelDate: tr && tr.firstRegistration ? String(tr.firstRegistration).slice(-4) : null });
     if (typeof url !== "string" || typeof title !== "string") return null;
     try { url = new URL(url, base).href; } catch (e) { return null; }
     if (!/^https:\/\//.test(url) || url === base) return null;
-    var price = priceOf(o); if (!price || price < 1000) return null;
+    var price = priceOf(o); if (!price) return null;
+    if ((o.price && o.price.priceRaw != null) || /€|EUR/.test(JSON.stringify(o.price || "").slice(0, 200)) || (off0 && off0.priceCurrency === "EUR")) price = Math.round(price * EUR);
+    if (price < 1000) return null;
     var pr = paramsOf(o);
     var loc = o.location || o.address || {};
     var city = (loc.city && (loc.city.name || loc.city)) || loc.addressLocality || loc.cityName || null;
@@ -178,6 +191,18 @@
     return extractListings("Otomoto", await getPage(url), url).filter(function (c) { return /otomoto\.pl\/.*oferta/.test(c.url); })
       .map(function (c) { c.id = "otomoto:" + c.id; return c; });
   }
+  // Other sites: a search results page, read with the same generic reader (JSON-LD / page data)
+  var SITES = {
+    Autoplac: { url: function (p) { return "https://autoplac.pl/oferty/samochody-osobowe" + (p > 1 ? "?p=" + p : ""); }, max: 400 },
+    Gratka: { url: function (p) { return "https://motogratka.pl/motoryzacja/osobowe" + (p > 1 ? "?page=" + p : ""); }, max: 400 },
+    Sprzedajemy: { url: function (p) { return "https://sprzedajemy.pl/motoryzacja/samochody-osobowe" + (p > 1 ? "?offset=" + (p - 1) * 30 : ""); }, max: 300 },
+    AutoScout24: { url: function (p) { return "https://www.autoscout24.pl/lst?sort=age&desc=1" + (p > 1 ? "&page=" + p : ""); }, max: 20 }
+  };
+  async function sitePage(name, p) {
+    var url = SITES[name].url(p), host = new URL(url).hostname.replace(/^www\./, "");
+    return extractListings(name, await getPage(url), url).filter(function (c) { return new URL(c.url).hostname.replace(/^www\./, "") === host && c.url !== url; })
+      .map(function (c) { c.id = name.toLowerCase() + ":" + (/^[0-9a-f-]{6,}$|^\d+$/i.test(c.id) ? c.id : c.url.replace(/^https:\/\/[^/]+/, "").replace(/[?#].*$/, "")); return c; });
+  }
   async function linkPage(link) {
     var host = new URL(link).hostname.replace(/^www\./, "");
     return extractListings(host, await getPage(link), link).map(function (c) { c.id = host + ":" + c.id; return c; });
@@ -211,6 +236,10 @@
           return olxPage(bands[p.b], p.off);
         } });
       }
+      Object.keys(SITES).forEach(function (name) {
+        steps.push({ s: name, run: function () { return sitePage(name, 1); } });
+        steps.push({ s: name, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
+      });
       String(cfg.links || "").split(/\s+/).filter(function (l) { return /^https:\/\//.test(l); }).slice(0, 10).forEach(function (l) {
         steps.push({ s: new URL(l).hostname.replace(/^www\./, ""), run: function () { return linkPage(l); }, rare: true });
       });
@@ -223,6 +252,7 @@
           info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error;
           if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
           if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
+          if (SITES[j.back]) { st.pg[j.back] = cars.length < 5 || st.pg[j.back] >= SITES[j.back].max ? 2 : st.pg[j.back] + 1; }
         } catch (e) {
           info.error = String(e.message || e).slice(0, 120); info.failed = nowIso();
           if (j.back === "oto") { st.oto.b++; st.oto.page = 1; }
