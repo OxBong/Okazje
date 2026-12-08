@@ -174,7 +174,9 @@
     return r;
   }
   async function save(cars) {
-    var rows = cars.filter(function (c) { return c && c.price && c.url && c.title; }).map(row);
+    var byKey = {};   // a page can list the same car twice (promoted + normal): one row per car
+    cars.forEach(function (c) { if (c && c.price && c.url && c.title) byKey[c.id] = c; });
+    var rows = Object.keys(byKey).map(function (k) { return row(byKey[k]); });
     if (!rows.length) return 0;
     var keys = rows.map(function (r) { return r.key; });
     var old = await sb.from("cars").select("key").in("key", keys);
