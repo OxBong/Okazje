@@ -17,3 +17,4 @@ A spinoff for used cars, blue theme: **web/auto/** (page), **web/auto/query.js**
 - The page works like a browser: open as many tabs as you want, each tab is a filter (models, price, year, mileage, fuel, gearbox, region, site, words to skip) and shows matching cars from the database instantly.
 - Photos load when you tap a car. "Ask Claude" gives a verdict for that tab (price vs market, weak points, photo check, a Polish message to the seller). A tab can also let Claude check new matches by itself and push BUY cars to the phone.
 - Setup: run **supabase/auto.sql** once in the Supabase SQL Editor, then open `https://oxbong.github.io/Okazje/auto/` and log in with the Okazje account.
+- Desktop app: **auto-desktop/** (Electron, Mac + Windows). Every push that changes it or web/auto builds `CheckerAuto-x.y.z-universal.dmg` and `CheckerAuto Setup x.y.z.exe` into a release tagged `auto-build-N`; the app updates itself from those.

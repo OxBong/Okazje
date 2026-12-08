@@ -1,0 +1,45 @@
+# Builds the CheckerAuto Mac (.dmg) and Windows (.exe) apps as a release tagged auto-build-N (never marked "latest",
+# so the Okazje app's updater keeps seeing only Okazje builds).
+name: Build CheckerAuto
+on:
+  push:
+    branches: [main]
+    paths: ["auto-desktop/**", "web/auto/**", ".github/workflows/build-auto.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: auto-desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copy the page into the app (offline fallback)
+        shell: bash
+        run: |
+          rm -rf web && mkdir web && cp -r ../web/auto ../web/vendor ../web/config.js ../web/db.js web/
+          echo '{"build": ${{ github.run_number }}}' > build-info.json
+      - run: npm install
+      - name: Build
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then npm run dist:mac; else npm run dist:win; fi
+      - name: Attach to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: auto-build-${{ github.run_number }}
+          name: CheckerAuto (build ${{ github.run_number }})
+          make_latest: false
+          files: |
+            auto-desktop/dist/*.dmg
+            auto-desktop/dist/*.exe

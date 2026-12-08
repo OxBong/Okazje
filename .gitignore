@@ -4,3 +4,7 @@ desktop/web/
 .DS_Store
 *.log
 cloud/node_modules
+auto-desktop/node_modules/
+auto-desktop/dist/
+auto-desktop/web/
+auto-desktop/build-info.json
