@@ -495,6 +495,8 @@
       if (j.back === "oto" && st.oto) { st.oto.b++; st.oto.page = 1; }
       if (j.back === "olx" && st.olx) { st.olx.b++; st.olx.off = 0; }
       if (/^ab:/.test(j.back || "") && st.ab) { var ab2 = st.ab[j.back.slice(3)]; if (ab2) { ab2.b++; ab2.page = 1; } }
+      // past the last results page some sites answer 404: start the backfill over instead of asking for that page forever
+      if (SITES[j.back] && st.pg && /HTTP 404|HTTP 410/.test(msg)) { st.pg[j.back] = 2; errRun[j.lane] = 0; delete info.error; delete info.failed; return; }
       info.error = laneFailed(j.lane, msg, isBlock);
       B.log("CheckerAuto " + j.s + ": " + info.error);
     }
