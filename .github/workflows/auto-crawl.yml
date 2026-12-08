@@ -1,0 +1,26 @@
+# CheckerAuto test crawl: Actions > "CheckerAuto crawl" > Run workflow. Fills the car database from GitHub's servers.
+name: CheckerAuto crawl
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "Rounds (about 3 minutes each)"
+        default: "3"
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: cloud
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: node auto-crawl.mjs
+        env:
+          OKAZJE_EMAIL: ${{ secrets.OKAZJE_EMAIL }}
+          OKAZJE_PASSWORD: ${{ secrets.OKAZJE_PASSWORD }}
+          ROUNDS: ${{ github.event.inputs.rounds }}
