@@ -3,8 +3,7 @@
 // matches, and "load photos" / "ask Claude" requests from the page. Plain public pages, one request every few seconds.
 (function () {
   var B = window.okazje;
-  if (!B || B.platform !== "server") return;
-  var sb = window.DB.sb, Q = window.AutoQuery;
+  var sb = window.DB && window.DB.sb, Q = window.AutoQuery;
   var crawling = false, jobsBusy = false;
   function must(r) { if (r.error) throw r.error; return r.data; }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -178,11 +177,31 @@
     });
     if (!photos.length) { var og = html.match(/property="og:image"\s+content="([^"]+)"/); if (og) add(og[1]); }
     if (!desc) { var od = html.match(/property="og:description"\s+content="([^"]+)"/); if (od) desc = od[1]; }
+    if (desc.length < 300) { var hd = html.match(/<(div|section)[^>]+(?:class|id)="[^"]*(?:[dD]escription|opis)[^"]*"[^>]*>([\s\S]{40,12000}?)<\/\1>/); if (hd && hd[2].replace(/<[^>]+>/g, "").trim().length > desc.length) desc = hd[2]; }
+    // Spec tables in the page itself (<dt>/<dd>, table rows of label/value cells, <li><span>label</span><span>value</span>)
+    function txt(h) { return String(h).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&sup3;/g, "³").replace(/\s+/g, " ").trim(); }
+    var hs = {}, hn = 0, mm;
+    function addPair(l, v) { l = txt(l).replace(/:$/, ""); v = txt(v); if (l && v && l.length <= 40 && v.length <= 80 && !/^\d+$/.test(l) && !hs[l]) { hs[l] = v; hn++; } }
+    var reDl = /<dt[^>]*>([\s\S]{1,200}?)<\/dt>\s*<dd[^>]*>([\s\S]{1,400}?)<\/dd>/gi;
+    while ((mm = reDl.exec(html))) addPair(mm[1], mm[2]);
+    var reTr = /<tr[^>]*>([\s\S]{1,3000}?)<\/tr>/gi;
+    while ((mm = reTr.exec(html))) {
+      var cells = [], reTd = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi, c2;
+      while ((c2 = reTd.exec(mm[1]))) cells.push(c2[1]);
+      if (cells.length >= 2 && cells.length % 2 === 0) for (var ci = 0; ci < cells.length; ci += 2) addPair(cells[ci], cells[ci + 1]);
+    }
+    var reLi = /<li[^>]*>\s*<(span|div|p)[^>]*>([^<]{1,40})<\/\1>\s*<(span|div|p|strong|b|a)[^>]*>([\s\S]{1,200}?)<\/\3>\s*<\/li>/gi;
+    while ((mm = reLi.exec(html))) addPair(mm[2], mm[4]);
+    if (hn >= 3 && hn > nSpecs) specs = hs;
     Object.keys(extra).forEach(function (k) { if (!specs[k]) specs[k] = extra[k]; });
     desc = desc.replace(/<br\s*\/?>|<\/p>|<\/li>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n\s*\n+/g, "\n\n").trim();
     return { photos: photos.slice(0, 10), desc: desc.slice(0, 6000), specs: specs };
   }
 
+
+  // The page (desktop app) uses the same readers to open a listing itself; everything below runs only on the server
+  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings };
+  if (!B || B.platform !== "server") return;
 
   // ---- one car -> one row in "cars" ----
   function row(c) {
