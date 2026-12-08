@@ -212,7 +212,7 @@
   var BANDS = [[0, 5000], [5000, 10000], [10000, 15000], [15000, 20000], [20000, 25000], [25000, 30000], [30000, 40000], [40000, 50000],
     [50000, 70000], [70000, 100000], [100000, 150000], [150000, 250000], [250000, 100000000]];
   var st = null;
-  async function crawl() {
+  async function crawl(asked) {
     if (crawling || !window.DB.uid) return;
     crawling = true;
     try {
@@ -262,6 +262,7 @@
         await pause();
       }
       st.at = nowIso();
+      if (asked) st.checkNowDone = { at: nowIso(), asked: asked };
       var cnt = await sb.from("cars").select("key", { count: "exact", head: true }).gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
       st.total = cnt.count;
       await window.DB.setSetting("autoCrawl", st);
@@ -294,7 +295,9 @@
     try { await details(car); } catch (e) { B.log("CheckerAuto details: " + e.message); }
     var hit = { name: car.title + (car.year ? " (" + car.year + ")" : ""), price: car.price, city: car.city, url: car.url, year: car.year, mileage: car.mileage,
       fuel: car.fuel, gearbox: car.gearbox, engine: car.engine, power: car.power, body: car.body, photos: car.photos || [], fullDesc: car.descr || "" };
-    var v = await B.carVerdict(hit, Q.describe(tab.f, tab.want) + ". Judge this exact used car for this buyer: is it what they want, is the price fair for its year, mileage and engine in Poland, and is it safe to buy.").catch(function () { return null; });
+    var cl = (await window.DB.getSetting("autoClaude").catch(function () { return null; })) || {};
+    var v = await B.carVerdict(hit, Q.describe(tab.f, tab.want) + ". Judge this exact used car for this buyer: is it what they want, is the price fair for its year, mileage and engine in Poland, and is it safe to buy.", { perDay: cl.perDay, model: cl.model }).catch(function () { return null; });
+    if (v && st) { var day = new Date().toISOString().slice(0, 10); if (st.vday !== day) { st.vday = day; st.vn = 0; } st.vn++; }
     if (!v) return false;
     var parts = String(v).split(/\n\s*\n/);
     var line = parts[0].trim().slice(0, 300);
@@ -305,6 +308,8 @@
   // New matches of each tab (with "Claude checks new cars" on): a few verdicts per tab per round
   async function autoVerdicts(tabs) {
     if (!B.carVerdict) return;
+    var cl = (await window.DB.getSetting("autoClaude").catch(function () { return null; })) || {};
+    if (cl.mode === "off") return;
     var topic = await window.DB.getSetting("ntfy").catch(function () { return null; });
     for (var i = 0; i < tabs.length; i++) {
       var t = tabs[i]; if (!t.auto) continue;
@@ -344,4 +349,16 @@
   setTimeout(crawl, 60000);
   setInterval(crawl, 3 * 60e3);        // skipped while the previous round still runs
   setInterval(jobs, 15000);
+  // "Check now" on the page (settings "autoCheckNow"): crawl the newest listings right away
+  var lastAsk = null;
+  setInterval(function () {
+    if (!window.DB.uid || crawling) return;
+    window.DB.getSetting("autoCheckNow").then(function (ask) {
+      if (!ask) return;
+      if (lastAsk === null) { lastAsk = ask; if (Date.now() - new Date(ask) > 120e3) return; }
+      else if (ask === lastAsk) return;
+      lastAsk = ask; B.log("CheckerAuto: check requested from the app");
+      return crawl(ask);
+    }).catch(function () {});
+  }, 20000);
 })();
