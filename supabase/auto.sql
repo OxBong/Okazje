@@ -89,3 +89,18 @@ create or replace function car_feed_stats() returns json language sql stable sec
 $$;
 revoke all on function car_feed_stats() from public, anon;
 grant execute on function car_feed_stats() to authenticated;
+-- Cars someone was shown before their full listing was read: the home server reads these first
+create table if not exists car_wanted (key text primary key, at timestamptz not null default now());
+alter table car_wanted enable row level security;
+drop policy if exists feed_owner on car_wanted;
+create policy feed_owner on car_wanted for all to authenticated using (auth.uid() = (select owner from car_feed limit 1)) with check (auth.uid() = (select owner from car_feed limit 1));
+grant select, delete on car_wanted to authenticated;
+create or replace function car_want_details(keys text[]) returns void language sql security definer set search_path = public as $$
+  delete from car_wanted where at < now() - interval '2 days';
+  insert into car_wanted (key)
+    select distinct k from unnest(keys[1:40]) k
+    where exists (select 1 from cars c where c.user_id = (select owner from car_feed limit 1) and c.key = k and c.descr is null)
+  on conflict (key) do update set at = now();
+$$;
+revoke all on function car_want_details(text[]) from public, anon;
+grant execute on function car_want_details(text[]) to authenticated;
