@@ -325,79 +325,146 @@
   var BANDS = [[0, 5000], [5000, 10000], [10000, 15000], [15000, 20000], [20000, 25000], [25000, 30000], [30000, 40000], [40000, 50000],
     [50000, 70000], [70000, 100000], [100000, 150000], [150000, 250000], [250000, 100000000]];
   var st = null;
+  // ---- what to read: one "step" = one page; each site is its own lane (AutoScout24 PL + abroad share one, same host) ----
+  async function plan() {
+    if (!st) st = (await window.DB.getSetting("autoCrawl").catch(function () { return null; })) || {};
+    st.src = st.src || {}; st.pause = st.pause || {};
+    var tabs = (await window.DB.getSetting("autoTabs").catch(function () { return null; })) || [];
+    var cfg = (await window.DB.getSetting("autoCrawlCfg").catch(function () { return null; })) || {};
+    var maxPrice = cfg.maxPrice || Math.max.apply(null, [100000].concat(tabs.map(function (t) { return (t.f && t.f.max) || 0; })));
+    var bands = BANDS.filter(function (b) { return b[0] < maxPrice; });
+    if (!st.eurAt || Date.now() - new Date(st.eurAt) > 12 * 3600e3) {   // today's euro rate from NBP (prices abroad are in euro)
+      try { var nb = JSON.parse((await B.fetchText("https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json")).text); var mid = nb.rates[0].mid; if (mid > 3 && mid < 6) { st.eur = mid; st.eurAt = nowIso(); } } catch (e) {}
+    }
+    if (st.eur) EUR = st.eur;
+    var steps = [];
+    steps.push({ s: "OTOMOTO", lane: "otomoto", run: function () { return otoPage(null, 1); } });
+    steps.push({ s: "OTOMOTO", lane: "otomoto", back: "oto", run: function () {
+      var p = st.oto || (st.oto = { b: 0, page: 1 }); if (p.b >= bands.length) { p.b = 0; p.page = 1; p.laps = (p.laps || 0) + 1; }
+      return otoPage(bands[p.b], p.page);
+    } });
+    steps.push({ s: "OLX", lane: "olx", run: function () { return olxPage(null, 0); } });
+    steps.push({ s: "OLX", lane: "olx", back: "olx", run: function () {
+      var p = st.olx || (st.olx = { b: 0, off: 0 }); if (p.b >= bands.length) { p.b = 0; p.off = 0; p.laps = (p.laps || 0) + 1; }
+      return olxPage(bands[p.b], p.off);
+    } });
+    Object.keys(SITES).forEach(function (name) {
+      var lane = name === "AutoScout24" ? "autoscout24" : name.toLowerCase();
+      steps.push({ s: name, lane: lane, run: function () { return sitePage(name, 1); } });
+      steps.push({ s: name, lane: lane, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
+    });
+    (Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(AS_CY)).filter(function (cc) { return AS_CY[cc]; }).forEach(function (cc) {
+      var name = "AutoScout24 " + cc;
+      steps.push({ s: name, lane: "autoscout24", run: function () { return abroadPage(cc, null, 1); } });
+      steps.push({ s: name, lane: "autoscout24", back: "ab:" + cc, run: function () {
+        var a = st.ab || (st.ab = {}), p = a[cc] || (a[cc] = { b: 0, page: 1 }); if (p.b >= bands.length) { p.b = 0; p.page = 1; }
+        return abroadPage(cc, bands[p.b], p.page);
+      } });
+    });
+    String(cfg.links || "").split(/\s+/).filter(function (l) { return /^https:\/\//.test(l); }).slice(0, 10).forEach(function (l) {
+      steps.push({ s: new URL(l).hostname.replace(/^www\./, ""), lane: "links", run: function () { return linkPage(l); } });
+    });
+    return { steps: steps, tabs: tabs };
+  }
+  // One page: read, save, move the backfill pointer. A block (403/429/captcha) pauses the whole site for 6 hours,
+  // so we never keep knocking (your home IP is shared by everyone at home).
+  var errRun = {};
+  async function runStep(j) {
+    var info = st.src[j.s] || (st.src[j.s] = { read: 0, added: 0 });
+    try {
+      var cars = await j.run(), added = await save(cars);
+      info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error; errRun[j.lane] = 0;
+      if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
+      if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
+      if (/^ab:/.test(j.back || "")) { var ab = st.ab[j.back.slice(3)]; if (cars.length < 5 || ab.page >= 20) { ab.b++; ab.page = 1; } else ab.page++; }
+      if (SITES[j.back]) { st.pg[j.back] = cars.length < 5 || st.pg[j.back] >= SITES[j.back].max ? 2 : st.pg[j.back] + 1; }
+    } catch (e) {
+      var msg = String(e.message || e).slice(0, 120), isBlock = /blocked|HTTP 403|HTTP 429/.test(msg);
+      info.failed = nowIso();
+      if (j.back === "oto" && st.oto) { st.oto.b++; st.oto.page = 1; }
+      if (j.back === "olx" && st.olx) { st.olx.b++; st.olx.off = 0; }
+      if (/^ab:/.test(j.back || "") && st.ab) { var ab2 = st.ab[j.back.slice(3)]; if (ab2) { ab2.b++; ab2.page = 1; } }
+      errRun[j.lane] = (errRun[j.lane] || 0) + 1;
+      var pauseMin = isBlock ? 360 : errRun[j.lane] >= 5 ? 30 : 0;
+      if (pauseMin && j.lane !== "links") {
+        var until = new Date(Date.now() + pauseMin * 60e3);
+        st.pause[j.lane] = until.toISOString(); errRun[j.lane] = 0;
+        msg = (isBlock ? "the site blocked us, paused until " : "keeps failing, paused until ") + until.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
+      }
+      info.error = msg;
+      B.log("CheckerAuto " + j.s + ": " + msg);
+    }
+  }
+  // Test crawl (GitHub runner): one sequential pass over every step
   async function crawl(asked) {
     if (crawling || !window.DB.uid) return;
     crawling = true;
     try {
-      if (!st) st = (await window.DB.getSetting("autoCrawl").catch(function () { return null; })) || {};
-      st.src = st.src || {};
-      var tabs = (await window.DB.getSetting("autoTabs").catch(function () { return null; })) || [];
-      var cfg = (await window.DB.getSetting("autoCrawlCfg").catch(function () { return null; })) || {};
-      var maxPrice = cfg.maxPrice || Math.max.apply(null, [100000].concat(tabs.map(function (t) { return (t.f && t.f.max) || 0; })));
-      var bands = BANDS.filter(function (b) { return b[0] < maxPrice; });
-      var steps = [];
-      // newest listings first
-      steps.push({ s: "OTOMOTO", run: function () { return otoPage(null, 1); } }, { s: "OLX", run: function () { return olxPage(null, 0); } });
-      // backfill: 3 pages per site per round
-      for (var k = 0; k < 3; k++) {
-        steps.push({ s: "OTOMOTO", back: "oto", run: function () {
-          var p = st.oto || (st.oto = { b: 0, page: 1 }); if (p.b >= bands.length) { p.b = 0; p.page = 1; p.laps = (p.laps || 0) + 1; }
-          return otoPage(bands[p.b], p.page);
-        } });
-        steps.push({ s: "OLX", back: "olx", run: function () {
-          var p = st.olx || (st.olx = { b: 0, off: 0 }); if (p.b >= bands.length) { p.b = 0; p.off = 0; p.laps = (p.laps || 0) + 1; }
-          return olxPage(bands[p.b], p.off);
-        } });
+      var pl = await plan(), round = (st.round = (st.round || 0) + 1);
+      for (var i = 0; i < pl.steps.length; i++) {
+        var j = pl.steps[i];
+        if (j.lane === "links" && round % 10) continue;
+        if (st.pause[j.lane] && new Date(st.pause[j.lane]) > Date.now()) continue;
+        await runStep(j); await pause();
       }
-      Object.keys(SITES).forEach(function (name) {
-        steps.push({ s: name, run: function () { return sitePage(name, 1); } });
-        steps.push({ s: name, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
-      });
-      // abroad: on unless switched off in Settings (cfg.abroad = list of country codes)
-      (Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(AS_CY)).filter(function (cc) { return AS_CY[cc]; }).forEach(function (cc) {
-        var name = "AutoScout24 " + cc;
-        steps.push({ s: name, run: function () { return abroadPage(cc, null, 1); } });
-        steps.push({ s: name, back: "ab:" + cc, run: function () {
-          var a = st.ab || (st.ab = {}), p = a[cc] || (a[cc] = { b: 0, page: 1 }); if (p.b >= bands.length) { p.b = 0; p.page = 1; }
-          return abroadPage(cc, bands[p.b], p.page);
-        } });
-      });
-      String(cfg.links || "").split(/\s+/).filter(function (l) { return /^https:\/\//.test(l); }).slice(0, 10).forEach(function (l) {
-        steps.push({ s: new URL(l).hostname.replace(/^www\./, ""), run: function () { return linkPage(l); }, rare: true });
-      });
-      if (!st.eurAt || Date.now() - new Date(st.eurAt) > 12 * 3600e3) {   // today's euro rate from NBP (prices abroad are in euro)
-        try { var nb = JSON.parse((await B.fetchText("https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json")).text); var mid = nb.rates[0].mid; if (mid > 3 && mid < 6) { st.eur = mid; st.eurAt = nowIso(); } } catch (e) {}
-      }
-      if (st.eur) EUR = st.eur;
-      var round = (st.round = (st.round || 0) + 1);
-      for (var i = 0; i < steps.length; i++) {
-        var j = steps[i], info = st.src[j.s] || (st.src[j.s] = { read: 0, added: 0 });
-        if (j.rare && round % 10) continue;                 // pasted links: every ~10th round
-        try {
-          var cars = await j.run(), added = await save(cars);
-          info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error;
-          if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
-          if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
-          if (/^ab:/.test(j.back || "")) { var ab = st.ab[j.back.slice(3)]; if (cars.length < 5 || ab.page >= 20) { ab.b++; ab.page = 1; } else ab.page++; }
-          if (SITES[j.back]) { st.pg[j.back] = cars.length < 5 || st.pg[j.back] >= SITES[j.back].max ? 2 : st.pg[j.back] + 1; }
-        } catch (e) {
-          info.error = String(e.message || e).slice(0, 120); info.failed = nowIso();
-          if (j.back === "oto") { st.oto.b++; st.oto.page = 1; }
-          if (j.back === "olx") { st.olx.b++; st.olx.off = 0; }
-          if (/^ab:/.test(j.back || "") && st.ab) { var ab2 = st.ab[j.back.slice(3)]; if (ab2) { ab2.b++; ab2.page = 1; } }
-          B.log("CheckerAuto crawl " + j.s + ": " + info.error);
-        }
-        await pause();
-      }
-      st.at = nowIso();
-      if (asked) st.checkNowDone = { at: nowIso(), asked: asked };
-      var cnt = await sb.from("cars").select("key", { count: "exact", head: true }).gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
-      st.total = cnt.count;
-      await window.DB.setSetting("autoCrawl", st);
-      if (Math.random() < 0.03) sb.rpc("cars_cleanup").then(function () {}, function () {});
-      await autoVerdicts(tabs);
+      await saveStatus(asked);
+      await autoVerdicts(pl.tabs);
     } catch (e) { B.log("CheckerAuto crawl error: " + (e.message || e)); }
     finally { crawling = false; }
+  }
+  async function saveStatus(asked) {
+    if (!st) return;
+    st.at = nowIso();
+    if (asked) st.checkNowDone = { at: nowIso(), asked: asked };
+    if (!st.countAt || Date.now() - new Date(st.countAt) > 5 * 60e3 || asked) {
+      var cnt = await sb.from("cars").select("key", { count: "exact", head: true }).gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
+      if (cnt.count != null) { st.total = cnt.count; st.countAt = nowIso(); }
+      if (Math.random() < 0.02) sb.rpc("cars_cleanup").then(function () {}, function () {});
+    }
+    await window.DB.setSetting("autoCrawl", st);
+  }
+
+  // ---- Home server: every site crawls in its own lane at the same time, one page per ~20-28 s per site ----
+  var LANE_GAP = 20000, lanes = {}, planCache = null, planAt = 0;
+  async function currentPlan() { if (!planCache || Date.now() - planAt > 5 * 60e3) { planCache = await plan(); planAt = Date.now(); } return planCache; }
+  async function laneLoop(name) {
+    var L = lanes[name];
+    for (;;) {
+      var gap = name === "links" ? 10 * 60e3 : LANE_GAP + Math.random() * 8000;
+      try {
+        if (!window.DB.uid) { await sleep(30e3); continue; }
+        var pl = await currentPlan(), steps = pl.steps.filter(function (s) { return s.lane === name; });
+        var newest = steps.filter(function (s) { return !s.back; }), back = steps.filter(function (s) { return s.back; });
+        if (st.pause[name] && new Date(st.pause[name]) > Date.now()) { L.rush = false; await sleep(60e3); continue; }
+        if (st.pause[name]) delete st.pause[name];
+        if (!steps.length) { L.rush = false; await sleep(5 * 60e3); continue; }
+        if (L.rush) {                               // "Check now": the newest page of every market of this site
+          for (var i = 0; i < newest.length; i++) { await runStep(newest[i]); if (i < newest.length - 1) await sleep(gap); }
+          L.rush = false;
+        } else {
+          var t = L.turn = (L.turn || 0) + 1;      // newest listings every 3rd page, the rest walks the backlog
+          await runStep(t % 3 === 1 || !back.length ? newest[Math.floor(t / 3) % newest.length] : back[t % back.length]);
+        }
+      } catch (e) { B.log("CheckerAuto lane " + name + ": " + (e.message || e)); }
+      await sleep(gap);
+    }
+  }
+  async function startLanes() {
+    if (!window.DB.uid) return setTimeout(startLanes, 30e3);
+    var pl = await currentPlan();
+    pl.steps.forEach(function (s) { if (!lanes[s.lane]) { lanes[s.lane] = {}; } });
+    Object.keys(lanes).forEach(function (n, i) { setTimeout(function () { laneLoop(n); }, i * 3000); });   // staggered start
+    B.log("CheckerAuto: " + Object.keys(lanes).length + " crawlers running (" + Object.keys(lanes).join(", ") + ")");
+    setInterval(function () { saveStatus().catch(function () {}); }, 60e3);
+    setInterval(function () { if (!crawling) { crawling = true; currentPlan().then(function (p) { return autoVerdicts(p.tabs); }).catch(function () {}).then(function () { crawling = false; }); } }, 3 * 60e3);
+  }
+  async function checkNow(ask) {
+    if (!Object.keys(lanes).length) return crawl(ask);
+    planAt = 0;                                     // pick up new tabs / settings
+    Object.keys(lanes).forEach(function (n) { if (n !== "links") lanes[n].rush = true; });
+    for (var k = 0; k < 36 && Object.keys(lanes).some(function (n) { return lanes[n].rush; }); k++) await sleep(5000);
+    await saveStatus(ask);
+    var pl = await currentPlan(); await autoVerdicts(pl.tabs);
   }
 
   // ---- photos + description of one listing (on demand, and before every verdict) ----
@@ -480,19 +547,19 @@
   }
 
   window.AutoChecker = { crawl: crawl, _test: { extractListings: extractListings, listingDetails: listingDetails, row: row, fuelCode: fuelCode } };
-  setTimeout(crawl, 60000);
-  setInterval(crawl, 3 * 60e3);        // skipped while the previous round still runs
+  if (!B.noLanes) setTimeout(startLanes, 60000);   // the GitHub test runner calls crawl() itself
   setInterval(jobs, 15000);
   // "Check now" on the page (settings "autoCheckNow"): crawl the newest listings right away
-  var lastAsk = null;
+  var lastAsk = null, checking = false;
   setInterval(function () {
-    if (!window.DB.uid || crawling) return;
+    if (!window.DB.uid || checking) return;
     window.DB.getSetting("autoCheckNow").then(function (ask) {
       if (!ask) return;
       if (lastAsk === null) { lastAsk = ask; if (Date.now() - new Date(ask) > 120e3) return; }
       else if (ask === lastAsk) return;
       lastAsk = ask; B.log("CheckerAuto: check requested from the app");
-      return crawl(ask);
-    }).catch(function () {});
+      checking = true;
+      return checkNow(ask).finally(function () { checking = false; });
+    }).catch(function () { checking = false; });
   }, 20000);
 })();

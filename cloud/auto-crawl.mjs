@@ -8,7 +8,7 @@ const log = (m) => console.log(new Date().toISOString().slice(11, 19), m);
 const window = {
   supabase,
   okazje: {
-    platform: "server", device: async () => "Cloud test", log: async (m) => log(m),
+    platform: "server", noLanes: true, device: async () => "Cloud test", log: async (m) => log(m),
     fetchText: async (url, opts = {}) => {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 30000);
       try {
