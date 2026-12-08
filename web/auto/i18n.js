@@ -1,0 +1,115 @@
+// CheckerAuto in Polish: translates the page's English text in place (static and dynamic), chosen in Settings or on first start.
+(function () {
+  var D = {
+    "Abroad (import to Poland)": "Za granicą (import do Polski)", "Account": "Konto", "Add": "Dodaj", "Any": "Dowolna", "Any time": "Kiedykolwiek", "Any model": "Dowolny model",
+    "Also read cars abroad (AutoScout24; mobile.de blocks robots, so it isn't used)": "Czytaj też auta z zagranicy (AutoScout24; mobile.de blokuje roboty, więc go nie używamy)",
+    "App": "Aplikacja", "Austria": "Austria", "Automatic": "Automat", "Automatic verdicts (for tabs with “Claude checks new matches” on)": "Automatyczne oceny (dla kart z włączonym „Claude sprawdza nowe auta”)",
+    "Belgium": "Belgia", "Best price, mileage, year and power are in green. Click a car for everything about it. The Excel file has the photos, all the details, and cost columns (tax, insurance, fuel, first-year total) you can edit.":
+      "Najlepsza cena, przebieg, rocznik i moc są na zielono. Kliknij auto, aby zobaczyć wszystko o nim. Plik Excel ma zdjęcia, wszystkie szczegóły i kolumny kosztów (podatek, ubezpieczenie, paliwo, suma za pierwszy rok) do edycji.",
+    "Body (none = any; cars whose site doesn’t say are hidden when ticked)": "Nadwozie (puste = dowolne; auta bez tej informacji są ukryte po zaznaczeniu)",
+    "Car database": "Baza aut", "Cheapest": "Najtańsze", "Check for updates": "Sprawdź aktualizacje", "Check now": "Sprawdź teraz", "Claude checks new matches": "Claude sprawdza nowe auta",
+    "Claude runs on your home server with your Claude account.": "Claude działa na Twoim serwerze domowym z Twoim kontem Claude.", "Claude verdicts": "Oceny Claude", "Clear all": "Wyczyść wszystko",
+    "Condition (none = any)": "Stan (puste = dowolny)", "Coupé": "Coupé", "Damaged": "Uszkodzony", "Description": "Opis", "Diesel": "Diesel", "Electric": "Elektryczny",
+    "Engine from (cm³)": "Silnik od (cm³)", "Engine to (cm³)": "Silnik do (cm³)", "Export to Excel": "Eksport do Excela", "Extra search links (any car site, one per line)": "Dodatkowe linki wyszukiwania (dowolna strona z autami, jeden na linię)",
+    "Filters": "Filtry", "Fuel (none = any)": "Paliwo (puste = dowolne)", "Fuel use up to (l/100 km, real-world estimate)": "Spalanie do (l/100 km, realne szacunki)", "Gearbox": "Skrzynia biegów",
+    "Germany": "Niemcy", "Haiku (fast, light on your limit)": "Haiku (szybki, oszczędza limit)", "Hybrid": "Hybryda", "Import costs (cars abroad)": "Koszty importu (auta z zagranicy)",
+    "Last 24 h": "Ostatnie 24 h", "Last 3 days": "Ostatnie 3 dni", "Last month": "Ostatni miesiąc", "Last week": "Ostatni tydzień", "Listed": "Dodane", "Loading…": "Ładowanie…",
+    "Log in": "Zaloguj", "Log in with your Okazje account.": "Zaloguj się kontem Okazje.", "Log out": "Wyloguj", "Lowest fuel use": "Najniższe spalanie", "Lowest mileage": "Najniższy przebieg",
+    "Make and model": "Marka i model", "Manual": "Manualna", "Max verdicts per day": "Maks. ocen dziennie", "Mileage from": "Przebieg od", "Mileage to": "Przebieg do", "Model": "Model",
+    "Netherlands": "Holandia", "New": "Nowy", "Newest": "Najnowsze", "Newest year": "Najnowszy rocznik", "Notes for Claude": "Notatki dla Claude", "On": "Wł.", "Only keep cars up to (zł)": "Trzymaj tylko auta do (zł)",
+    "Open Okazje": "Otwórz Okazje", "Open on site": "Otwórz na stronie", "Other import fees (zł): recycling fee 500, inspection, translations": "Inne opłaty importowe (zł): opłata recyklingowa 500, przegląd, tłumaczenia",
+    "Paused (only when I ask)": "Wstrzymane (tylko na żądanie)", "Petrol": "Benzyna", "Petrol + LPG": "Benzyna + LPG", "Phone alert on BUY": "Powiadomienie na telefon przy KUP", "Phone alerts": "Powiadomienia na telefon",
+    "Poland": "Polska", "Poland + abroad": "Polska + zagranica", "Power from (HP)": "Moc od (KM)", "Power to (HP)": "Moc do (KM)", "Price from": "Cena od", "Price just dropped": "Cena właśnie spadła", "Price to": "Cena do",
+    "Region (none = all Poland)": "Województwo (puste = cała Polska)", "Repaired / after accident": "Naprawiany / po wypadku", "Save": "Zapisz", "Selected cars": "Wybrane auta", "Send test alert": "Wyślij test",
+    "Settings": "Ustawienia", "Show log": "Pokaż log", "Show more": "Pokaż więcej", "Sites in Poland (none = all)": "Strony w Polsce (puste = wszystkie)", "Skip titles with": "Pomiń tytuły z",
+    "Sonnet (more careful, uses more)": "Sonnet (dokładniejszy, zużywa więcej)", "Tab name": "Nazwa karty", "Tabs with “Phone alert on BUY” send BUY and “worth a look” cars here.": "Karty z „Powiadomienie przy KUP” wysyłają tu auta KUP i „warte uwagi”.",
+    "Update automatically when the app opens": "Aktualizuj automatycznie przy starcie", "Used": "Używany", "Where the car is": "Gdzie jest auto", "Year from": "Rok od", "Year to": "Rok do",
+    "Used for “≈ … registered in Poland” and the Excel file. Akcyza is worked out per car: 3,1% up to 2.0 l, 18,6% over 2.0 l, less for hybrids, 0 for electric.": "Używane do „≈ … zarejestrowane w Polsce” i w Excelu. Akcyza liczona dla każdego auta: 3,1% do 2.0 l, 18,6% powyżej, mniej dla hybryd, 0 dla elektrycznych.",
+    "Your home server reads every car listing on these sites nonstop, one page every few seconds. The first full pass takes about a day. Photos load only when you open them.": "Twój serwer domowy czyta bez przerwy wszystkie ogłoszenia z tych stron. Pierwsze pełne przejście trwa około doby. Zdjęcia ładują się dopiero po otwarciu.",
+    "ntfy topic (same as Okazje)": "Temat ntfy (ten sam co w Okazje)", "‹ Back": "‹ Wstecz", "↻ Refresh": "↻ Odśwież", "★ Selected": "★ Wybrane",
+    "Close": "Zamknij", "Password": "Hasło", "New search": "Nowe wyszukiwanie", "Load the newest data": "Wczytaj najnowsze dane", "Sort": "Sortuj", "Your selected cars, side by side": "Twoje wybrane auta obok siebie",
+    "Rare one? Type it: lancia ypsilon, saab 9-3": "Rzadki model? Wpisz: lancia ypsilon, saab 9-3", "First car, cheap to insure, reliable engine": "Pierwsze auto, tanie ubezpieczenie, niezawodny silnik", "e.g. 7 or 6,5": "np. 7 lub 6,5",
+    "100000 or your highest tab price": "100000 lub najwyższa cena z kart", "Previous": "Poprzednie", "Next": "Następne",
+    // cards, car page, toasts
+    "About the usual price": "Cena jak zwykle", "Ask Claude again": "Zapytaj Claude ponownie", "Ask Claude for a verdict": "Zapytaj Claude o ocenę", "Check history (gov.pl, free)": "Sprawdź historię (gov.pl, za darmo)",
+    "Claude is looking at the photos… (about a minute)": "Claude ogląda zdjęcia… (około minuty)", "Claude’s full analysis": "Pełna analiza Claude", "Comparing with similar cars…": "Porównuję z podobnymi autami…",
+    "Copied": "Skopiowano", "Copy": "Kopiuj", "Cost in Poland": "Koszt w Polsce", "Details": "Szczegóły", "Excel file saved": "Plik Excel zapisany", "First registration": "Pierwsza rejestracja", "Fuel use": "Spalanie",
+    "Hide": "Ukryj", "History check": "Sprawdzenie historii", "Loading all photos…": "Ładuję wszystkie zdjęcia…", "Market check": "Porównanie z rynkiem", "Message to the seller": "Wiadomość do sprzedającego",
+    "No description loaded.": "Brak opisu.", "No photo": "Brak zdjęcia", "No photos": "Brak zdjęć", "None found": "Nie znaleziono", "Not interested: hide this car": "Nie interesuje mnie: ukryj to auto",
+    "Nothing read yet.": "Jeszcze nic nie przeczytano.", "Nothing selected yet. Press ☆ Select on any car in your tabs.": "Nic jeszcze nie wybrano. Naciśnij ☆ Wybierz przy dowolnym aucie.", "Open listing": "Otwórz ogłoszenie",
+    "Plate": "Numer rejestracyjny", "Red flags": "Czerwone flagi", "Refreshed": "Odświeżono", "Remove": "Usuń", "Removed from Selected": "Usunięto z wybranych", "Saved": "Zapisano", "Select some cars first": "Najpierw wybierz auta",
+    "Tap for details": "Kliknij po szczegóły", "VIN says": "VIN mówi", "Waiting for the home server": "Czekam na serwer domowy", "Condition": "Stan", "Fuel": "Paliwo", "Mileage": "Przebieg", "Price": "Cena", "Year": "Rocznik",
+    "Power": "Moc", "Engine": "Silnik", "Body": "Nadwozie", "Where": "Gdzie", "Site": "Strona", "Claude": "Claude", "Repaired": "Naprawiany", "estimate": "szacunek", "from the listing": "z ogłoszenia", "electric, estimate": "elektryczny, szacunek",
+    "☆ Select": "☆ Wybierz", "★ Selected": "★ Wybrane", "Select": "Wybierz", "New tab": "Nowa karta", "Close tab": "Zamknij kartę", "Pick a make first": "Najpierw wybierz markę", "Make…": "Marka…", "Other fuel": "Inne paliwo",
+    "Sent, check your phone": "Wysłano, sprawdź telefon", "Set a topic first": "Najpierw ustaw temat", "Test alert: phone alerts work.": "Test: powiadomienia działają.", "The home server didn’t answer (is it on?)": "Serwer domowy nie odpowiedział (czy jest włączony?)",
+    "Checked: newest cars added": "Sprawdzono: dodano najnowsze auta", "All hidden cars are back": "Wszystkie ukryte auta wróciły", "Couldn’t load the photos, open the listing instead": "Nie udało się wczytać zdjęć, otwórz ogłoszenie",
+    "Couldn’t load the details, the home server may be off": "Nie udało się wczytać szczegółów, serwer domowy może być wyłączony", "Opens the government site with VIN, plate and date filled in; you only press search.": "Otwiera stronę rządową z wpisanym VIN, numerem i datą; wystarczy kliknąć szukaj.",
+    "Opens the government site: paste the VIN, plate and date from above.": "Otwiera stronę rządową: wklej VIN, numer i datę z góry.", "Electricity use estimated from power and body.": "Zużycie prądu oszacowane z mocy i nadwozia.",
+    "Estimated from engine size, power, fuel, body and year (real-world driving, not the catalogue figure). The listing didn’t give one.": "Oszacowane z pojemności, mocy, paliwa, nadwozia i rocznika (realna jazda, nie dane katalogowe). Ogłoszenie tego nie podaje.",
+    "Figure written in the listing or the site’s specs. Sellers and catalogue figures are often a bit optimistic.": "Wartość z ogłoszenia lub danych strony. Sprzedający i katalogi bywają optymistyczni.",
+    "Language": "Język", "registered in Poland": "po rejestracji w Polsce", "(akcyza, transport, fees)": "(akcyza, transport, opłaty)", "Total": "Razem", "Transport": "Transport",
+    "Fees (recycling, inspection, translations)": "Opłaty (recykling, przegląd, tłumaczenia)", "Akcyza": "Akcyza",
+    "Add registration (~180 zł) and, if you buy from a private seller, possibly PCC-3 (2%). Hybrids: plug-ins up to 2.0 l pay no akcyza, check the documents. Change transport and fees in Settings.":
+      "Doliczyć rejestrację (~180 zł) i przy zakupie od osoby prywatnej ewentualnie PCC-3 (2%). Hybrydy plug-in do 2.0 l nie płacą akcyzy, sprawdź dokumenty. Transport i opłaty zmienisz w Ustawieniach.",
+    "Site says not damaged, but the title says otherwise": "Strona podaje „nieuszkodzony”, ale tytuł mówi co innego",
+    "Says accident-free, but the listing also mentions damage or repairs": "Podaje „bezwypadkowy”, ale ogłoszenie wspomina o uszkodzeniach lub naprawach",
+    "Says accident-free, but mentions repainted parts": "Podaje „bezwypadkowy”, ale wspomina o lakierowanych elementach",
+    "Imported from the USA: these are often insurance write-offs, check the VIN history": "Sprowadzony z USA: często to szkody całkowite, sprawdź historię VIN",
+    "Right-hand drive (UK car)": "Kierownica po prawej (auto z UK)", "Germany": "Niemcy", "Austria": "Austria", "Netherlands": "Holandia", "Belgium": "Belgia",
+    "The listing doesn’t show the VIN. Ask the seller for it (with the plate number and first registration date) to check the car’s history for free.": "Ogłoszenie nie pokazuje VIN. Poproś sprzedającego o VIN, numer rejestracyjny i datę pierwszej rejestracji, aby za darmo sprawdzić historię auta."
+  };
+  var R = [
+    [/^Price changed (.+): was (.+)$/, function (m, a, w) { return "Cena zmieniona " + tr(a) + ": było " + w; }], [/^(\S+ )?Import to Poland$/, function (m, f) { return (f || "") + "Import do Polski"; }], [/^(\S+ )(Germany|Austria|Netherlands|Belgium|Poland)$/, function (m, f, c) { return f + (D[c] || (c === "Poland" ? "Polska" : c)); }],
+    [/^Counting import costs \((.+)\)\. (\d+) similar cars \((.+)\): middle price (.+), from (.+) to (.+)$/, "Z kosztami importu ($1). $2 podobnych aut ($3): środkowa cena $4, od $5 do $6"],
+    [/^(.+) \(≈(.+) l of LPG\)$/, "$1 (≈$2 l LPG)"], [/^Very low mileage for its age \((.+) km a year\): possible rolled-back odometer$/, "Bardzo mały przebieg jak na wiek ($1 km rocznie): możliwe cofnięty licznik"],
+    [/^(🚩 )?The VIN in the listing (.+)$/, "$1VIN w ogłoszeniu: $2"], [/^(🚩 )?The VIN belongs to a (.+), but the listing says (.+)$/, "$1VIN należy do marki $2, a ogłoszenie mówi $3"],
+    [/^(🚩 )?The VIN says model year (\d+), the listing says (\d+)$/, "$1VIN wskazuje rok modelowy $2, ogłoszenie podaje $3"],
+    [/^(🚩 )?(Imported from the USA|Says accident-free|Site says not damaged|Right-hand drive)(.*)$/, function (m, f, a, b) { return D[a + b] ? (f || "") + D[a + b] : m; }],
+    [/^Akcyza \((.+)\)$/, "Akcyza ($1)"],
+    [/^([\d  ]+) cars match$/, "Pasujących aut: $1"], [/^listed just now$/, "dodane przed chwilą"], [/^listed (\d+) (min|h|d) ago$/, function (m, n, u) { return "dodane " + n + " " + ({ min: "min", h: "godz.", d: "dni" })[u] + " temu"; }],
+    [/^just now$/, "przed chwilą"], [/^(\d+) photos$/, "Zdjęć: $1"], [/^([\d  ]+) read, ([\d  ]+) added$/, "przeczytano $1, dodano $2"],
+    [/^([\d  ]+) cars in database · updated (.+)$/, function (m, n, a) { return n + " aut w bazie · aktualizacja " + tr(a); }], [/^(\d+) min ago$/, "$1 min temu"], [/^(\d+) h ago$/, "$1 godz. temu"], [/^(\d+) d ago$/, "$1 dni temu"],
+    [/^(\d+)% cheaper than usual$/, "$1% taniej niż zwykle"], [/^(\d+)% dearer than usual$/, "$1% drożej niż zwykle"], [/^Up to (.+)$/, "Do $1"], [/^Added to Selected \((\d+)\)$/, "Dodano do wybranych ($1)"],
+    [/^Not enough similar cars in the database yet to compare \((\d+)\)\.$/, "Za mało podobnych aut w bazie do porównania ($1)."], [/ registered in Poland$/, " zarejestrowane w Polsce"],
+    [/^(\d+) similar cars \((.+)\): middle price (.+), from (.+) to (.+)$/, "$1 podobnych aut ($2): środkowa cena $3, od $4 do $5"], [/^Open on (.+)$/, "Otwórz na $1"],
+    [/^Removed from this list: the listing says it’s (.+)$/, "Usunięto z listy: ogłoszenie mówi, że auto jest $1"], [/^This car was removed from (.+) \(probably sold\)$/, "To auto zniknęło z $1 (pewnie sprzedane)"]
+  ];
+  var lang = "en";
+  try { lang = localStorage.autoLang || "en"; } catch (e) {}
+  function tr(t) {
+    var k = t.trim(); if (!k) return t;
+    if (D[k]) return t.replace(k, D[k]);
+    for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) return t.replace(k, k.replace(R[i][0], R[i][1]));
+    return t;
+  }
+  var busy = false;
+  function walk(root) {
+    if (lang !== "pl" || busy) return; busy = true;
+    try {
+      var it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode && n.parentNode.nodeName; return p === "SCRIPT" || p === "STYLE" || p === "TEXTAREA" || p === "PRE" ? 2 : 1; } }), n;
+      while ((n = it.nextNode())) { var v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+      (root.querySelectorAll ? root.querySelectorAll("[placeholder],[title],[aria-label]") : []).forEach(function (el) {
+        ["placeholder", "title", "aria-label"].forEach(function (a) { var v = el.getAttribute(a); if (v) { var t = tr(v); if (t !== v) el.setAttribute(a, t); } });
+      });
+      document.querySelectorAll("option").forEach(function (o) { var t = tr(o.textContent); if (t !== o.textContent) o.textContent = t; });
+    } finally { busy = false; }
+  }
+  function start() {
+    document.documentElement.lang = lang;
+    walk(document.body);
+    new MutationObserver(function (ms) {
+      if (lang !== "pl") return;
+      ms.forEach(function (m) { if (m.type === "characterData") walk(m.target.parentNode || document.body); else m.addedNodes.forEach(function (n) { walk(n.nodeType === 1 ? n : n.parentNode || document.body); }); });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    if (!localStorage.autoLang) {   // first start: choose the language
+      var d = document.createElement("div");
+      d.className = "langpick";
+      d.innerHTML = '<div><b>Language / Język</b><button data-l="pl">🇵🇱 Polski</button><button data-l="en">🇬🇧 English</button></div>';
+      d.onclick = function (e) { var l = e.target.dataset && e.target.dataset.l; if (l) set(l); };
+      document.body.appendChild(d);
+    }
+  }
+  function set(l) { try { localStorage.autoLang = l; } catch (e) {} if (window.DB && DB.setSetting) DB.setSetting("autoLang", l).catch(function () {}).then(function () { location.reload(); }); else location.reload(); }
+  window.AutoLang = { get: function () { return lang; }, set: set, t: function (s) { return lang === "pl" ? tr(s) : s; } };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
+})();
