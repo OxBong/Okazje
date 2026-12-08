@@ -161,6 +161,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .cmp td.top b { display: block; margin: 8px 0; cursor: pointer; } .cmp td.top .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .cmp td.best { color: var(--good); font-weight: 700; } .cmp td.empty { padding: 30px; color: var(--muted); }
 .fuelu { font-size: 13px; color: var(--ink); } .fuelu > span { color: var(--muted); font-size: 12px; } .fuelu .hint { margin-top: 2px; }
+.langpick { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.7); display: grid; place-items: center; }
+.langpick > div { background: var(--surface); border-radius: 18px; padding: 24px; display: grid; gap: 12px; min-width: 260px; text-align: center; }
+.langpick button { font: inherit; font-size: 17px; padding: 12px; border-radius: 12px; border: 0; background: var(--soft); color: var(--ink); cursor: pointer; }
+.langpick button:hover { background: var(--accent); color: #fff; }
 .landed { font-size: 13px; color: var(--ink); background: var(--accent-soft); border-radius: 10px; padding: 6px 10px; } .landed span { color: var(--muted); }
 .tag.c-abroad { color: var(--ink); }
 .mk { display: grid; gap: 4px; } .mk span { color: var(--muted); font-size: 13px; } .mk.good b { color: var(--good); } .mk.bad b { color: var(--bad); }
@@ -232,6 +236,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         <div class="picked" id="fPicked"></div>
         <div class="pickrow"><select id="fMake"></select><select id="fModel"></select><button class="btn small" id="fAdd" type="button">Add</button></div>
         <input id="fQ" placeholder="Rare one? Type it: lancia ypsilon, saab 9-3"></div>
+      <label class="f s6"><span class="lab">Where the car is</span><select id="fMarket"><option value="pl">Poland</option><option value="all">Poland + abroad</option><option value="abroad">Abroad (import to Poland)</option><option value="DE">Germany</option><option value="AT">Austria</option><option value="NL">Netherlands</option><option value="BE">Belgium</option></select></label>
       <label class="f"><span class="lab">Price from</span><input id="fMin" type="number" inputmode="numeric" placeholder="zł"></label>
       <label class="f"><span class="lab">Price to</span><input id="fMax" type="number" inputmode="numeric" placeholder="zł"></label>
       <label class="f"><span class="lab">Year from</span><input id="fYearFrom" type="number" inputmode="numeric"></label>
@@ -255,7 +260,6 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         <label><input type="checkbox" value="hatchback">Hatchback</label><label><input type="checkbox" value="sedan">Sedan</label><label><input type="checkbox" value="kombi">Kombi</label><label><input type="checkbox" value="suv">SUV</label><label><input type="checkbox" value="minivan">Minivan</label><label><input type="checkbox" value="coupe">Coupé</label><label><input type="checkbox" value="cabrio">Cabrio</label><label><input type="checkbox" value="pickup">Pickup</label>
       </div></div>
       <div class="f s6"><span class="lab">Region (none = all Poland)</span><div class="checks" id="fRegion"></div></div>
-      <label class="f s6"><span class="lab">Where the car is</span><select id="fMarket"><option value="pl">Poland</option><option value="all">Poland + abroad</option><option value="abroad">Abroad (import to Poland)</option><option value="DE">Germany</option><option value="AT">Austria</option><option value="NL">Netherlands</option><option value="BE">Belgium</option></select></label>
       <div class="f s6"><span class="lab">Sites in Poland (none = all)</span><div class="checks" id="fSrc"><label><input type="checkbox" value="Otomoto">Otomoto</label><label><input type="checkbox" value="OLX">OLX</label><label><input type="checkbox" value="Autoplac">Autoplac</label><label><input type="checkbox" value="Gratka">Gratka</label><label><input type="checkbox" value="Sprzedajemy">Sprzedajemy</label><label><input type="checkbox" value="AutoScout24">AutoScout24</label></div></div>
       <label class="f s6"><span class="lab">Skip titles with</span><input id="fAvoid" placeholder="anglik, uszkodzony, na części"></label>
       <label class="f s6"><span class="lab">Notes for Claude</span><textarea id="fWant" placeholder="First car, cheap to insure, reliable engine"></textarea></label>
@@ -275,6 +279,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <div class="setp" id="setp" hidden><div class="setp-in wide">
   <div class="setp-top"><h2>Settings</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
   <div class="setgrid">
+    <section class="sheet"><h3>Language</h3><select id="langSel"><option value="en">English</option><option value="pl">Polski</option></select></section>
     <section class="sheet" id="appCard" hidden><h3>App</h3>
       <span class="hint" id="aVer"></span>
       <label class="toggle">Update automatically when the app opens<input type="checkbox" id="aAuto"></label>
@@ -335,6 +340,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 </div>
 <div class="lb" id="lb" hidden><img id="lbImg" alt=""><button class="c" id="lbC" aria-label="Close">×</button><button class="pv" id="lbP" aria-label="Previous">‹</button><button class="nx" id="lbN" aria-label="Next">›</button><div class="n" id="lbNo"></div></div>
 
+<script src="i18n.js"></script>
 <script src="../vendor/supabase.js"></script>
 <script src="../config.js"></script>
 <script src="../db.js"></script>
@@ -930,6 +936,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 
   function start() {
     $("login").hidden = true; $("app").hidden = false;
+    $("langSel").value = AutoLang.get(); $("langSel").onchange = function () { AutoLang.set(this.value); };
+    DB.getSetting("autoLang").then(function (l) { if (l && !localStorage.autoLang) AutoLang.set(l); }).catch(function () {});
     $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");
     if (innerWidth <= 860) $("filtBox").open = false;
     DB.getSetting("autoTabs").then(function (t) {
