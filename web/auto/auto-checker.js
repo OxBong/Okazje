@@ -240,17 +240,26 @@
     var ins = inspect(c); r.cond = ins.cond; r.flags = ins.flags;
     return r;
   }
+  var noPriceCols = false;
   async function save(cars) {
     var byKey = {};   // a page can list the same car twice (promoted + normal): one row per car
     cars.forEach(function (c) { if (c && c.price && c.url && c.title) byKey[c.id] = c; });
     var rows = Object.keys(byKey).map(function (k) { return row(byKey[k]); });
     if (!rows.length) return 0;
     var keys = rows.map(function (r) { return r.key; });
-    var old = await sb.from("cars").select("key").in("key", keys);
-    var known = {}; (old.data || []).forEach(function (x) { known[x.key] = 1; });
+    var old = noPriceCols ? { error: true } : await sb.from("cars").select("key,price,price_was,price_at").in("key", keys);
+    if (old.error) { noPriceCols = true; old = await sb.from("cars").select("key,price").in("key", keys); }
+    var known = {}; (old.data || []).forEach(function (x) { known[x.key] = x; });
+    // price changes: keep the previous price so the page can show "was 32 000 zł" (every row carries the columns, so none get blanked)
+    if (!noPriceCols) rows.forEach(function (r) {
+      var o = known[r.key];
+      if (o && o.price && r.price && o.price !== r.price) { r.price_was = o.price; r.price_at = nowIso(); }
+      else { r.price_was = o ? o.price_was : null; r.price_at = o ? o.price_at : null; }
+    });
     var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
-    if (up.error && /cond|flags/.test(up.error.message || "")) {   // the cond/flags columns aren't added yet (supabase/auto.sql): save without them
-      rows.forEach(function (r) { delete r.cond; delete r.flags; });
+    if (up.error && /cond|flags|price_was|price_at|column/.test(up.error.message || "")) {   // newer columns not added yet (supabase/auto.sql): save without them
+      rows.forEach(function (r) { delete r.cond; delete r.flags; delete r.price_was; delete r.price_at; });
+      noPriceCols = true;
       up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     }
     must(up);
@@ -299,6 +308,14 @@
     return extractListings(name, await getPage(url), url).filter(function (c) { return new URL(c.url).hostname.replace(/^www\./, "") === host && c.url !== url; })
       .map(function (c) { c.id = name.toLowerCase() + ":" + (/^[0-9a-f-]{6,}$|^\d+$/i.test(c.id) ? c.id : c.url.replace(/^https:\/\/[^/]+/, "").replace(/[?#].*$/, "")); return c; });
   }
+  // Cars abroad (AutoScout24 per country), newest first, walked through price bands (AutoScout24 shows max 20 pages per search)
+  var AS_CY = { DE: "D", AT: "A", NL: "NL", BE: "B" };
+  async function abroadPage(cc, band, p) {
+    var url = "https://www.autoscout24.pl/lst?sort=age&desc=1&atype=C&cy=" + AS_CY[cc] + (p > 1 ? "&page=" + p : "") +
+      (band ? "&pricefrom=" + Math.floor(band[0] / EUR) + "&priceto=" + Math.ceil(band[1] / EUR) : "");
+    return extractListings("AutoScout24 " + cc, await getPage(url), url).filter(function (c) { return /autoscout24\./.test(c.url) && c.url !== url; })
+      .map(function (c) { c.id = "autoscout24:" + (/^[0-9a-f-]{6,}$|^\d+$/i.test(c.id) ? c.id : c.url.replace(/^https:\/\/[^/]+/, "").replace(/[?#].*$/, "")); return c; });
+  }
   async function linkPage(link) {
     var host = new URL(link).hostname.replace(/^www\./, "");
     return extractListings(host, await getPage(link), link).map(function (c) { c.id = host + ":" + c.id; return c; });
@@ -336,9 +353,22 @@
         steps.push({ s: name, run: function () { return sitePage(name, 1); } });
         steps.push({ s: name, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
       });
+      // abroad: on unless switched off in Settings (cfg.abroad = list of country codes)
+      (Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(AS_CY)).filter(function (cc) { return AS_CY[cc]; }).forEach(function (cc) {
+        var name = "AutoScout24 " + cc;
+        steps.push({ s: name, run: function () { return abroadPage(cc, null, 1); } });
+        steps.push({ s: name, back: "ab:" + cc, run: function () {
+          var a = st.ab || (st.ab = {}), p = a[cc] || (a[cc] = { b: 0, page: 1 }); if (p.b >= bands.length) { p.b = 0; p.page = 1; }
+          return abroadPage(cc, bands[p.b], p.page);
+        } });
+      });
       String(cfg.links || "").split(/\s+/).filter(function (l) { return /^https:\/\//.test(l); }).slice(0, 10).forEach(function (l) {
         steps.push({ s: new URL(l).hostname.replace(/^www\./, ""), run: function () { return linkPage(l); }, rare: true });
       });
+      if (!st.eurAt || Date.now() - new Date(st.eurAt) > 12 * 3600e3) {   // today's euro rate from NBP (prices abroad are in euro)
+        try { var nb = JSON.parse((await B.fetchText("https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json")).text); var mid = nb.rates[0].mid; if (mid > 3 && mid < 6) { st.eur = mid; st.eurAt = nowIso(); } } catch (e) {}
+      }
+      if (st.eur) EUR = st.eur;
       var round = (st.round = (st.round || 0) + 1);
       for (var i = 0; i < steps.length; i++) {
         var j = steps[i], info = st.src[j.s] || (st.src[j.s] = { read: 0, added: 0 });
@@ -348,11 +378,13 @@
           info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error;
           if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
           if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
+          if (/^ab:/.test(j.back || "")) { var ab = st.ab[j.back.slice(3)]; if (cars.length < 5 || ab.page >= 20) { ab.b++; ab.page = 1; } else ab.page++; }
           if (SITES[j.back]) { st.pg[j.back] = cars.length < 5 || st.pg[j.back] >= SITES[j.back].max ? 2 : st.pg[j.back] + 1; }
         } catch (e) {
           info.error = String(e.message || e).slice(0, 120); info.failed = nowIso();
           if (j.back === "oto") { st.oto.b++; st.oto.page = 1; }
           if (j.back === "olx") { st.olx.b++; st.olx.off = 0; }
+          if (/^ab:/.test(j.back || "") && st.ab) { var ab2 = st.ab[j.back.slice(3)]; if (ab2) { ab2.b++; ab2.page = 1; } }
           B.log("CheckerAuto crawl " + j.s + ": " + info.error);
         }
         await pause();
@@ -395,6 +427,8 @@
     try { await details(car); } catch (e) { B.log("CheckerAuto details: " + e.message); }
     var hit = { name: car.title + (car.year ? " (" + car.year + ")" : ""), price: car.price, city: car.city, url: car.url, year: car.year, mileage: car.mileage,
       fuel: car.fuel, gearbox: car.gearbox, engine: car.engine, power: car.power, body: car.body, photos: car.photos || [], fullDesc: car.descr || "", flags: car.flags || [] };
+    var L = Q.landed(car, await window.DB.getSetting("autoImport").catch(function () { return null; }));
+    if (L) hit.fullDesc = "IMPORT: this car is in " + Q.ABROAD[L.country] + " (price converted to zł). Registered in Poland it costs about " + L.total + " zł (akcyza " + L.excise + ", transport " + L.transport + ", fees " + L.fees + "). Judge it on that total vs Polish prices, and mention import risks (history, mileage records, docs).\n\n" + hit.fullDesc;
     var cl = (await window.DB.getSetting("autoClaude").catch(function () { return null; })) || {};
     var v = await B.carVerdict(hit, Q.describe(tab.f, tab.want) + ". Judge this exact used car for this buyer: is it what they want, is the price fair for its year, mileage and engine in Poland, and is it safe to buy.", { perDay: cl.perDay, model: cl.model }).catch(function () { return null; });
     if (v && st) { var day = new Date().toISOString().slice(0, 10); if (st.vday !== day) { st.vday = day; st.vn = 0; } st.vn++; }

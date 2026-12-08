@@ -2,6 +2,25 @@
 (function () {
   var REGIONS = ["dolnośląskie", "kujawsko-pomorskie", "lubelskie", "lubuskie", "łódzkie", "małopolskie", "mazowieckie", "opolskie",
     "podkarpackie", "podlaskie", "pomorskie", "śląskie", "świętokrzyskie", "warmińsko-mazurskie", "wielkopolskie", "zachodniopomorskie"];
+  // Cars from abroad (read from AutoScout24 per country): src is "AutoScout24 DE" etc.
+  var ABROAD = { DE: "Germany", AT: "Austria", NL: "Netherlands", BE: "Belgium" };
+  var ABROAD_SRC = Object.keys(ABROAD).map(function (k) { return "AutoScout24 " + k; });
+  function countryOf(src) { var m = /^AutoScout24 ([A-Z]{2})$/.exec(src || ""); return m ? m[1] : null; }
+  // What a car from abroad costs once it's registered in Poland (2026 rules): excise (akcyza) on the price,
+  // transport, and import fees (recycling fee 500 zł, inspection, translations). cfg = settings "autoImport".
+  var IMPORT_DEFAULT = { DE: 2000, AT: 2800, NL: 3000, BE: 3200, fees: 950 };
+  function exciseRate(c) {
+    var cc = c.engine_cc || 0, hy = c.fuel === "hybrid";
+    if (c.fuel === "electric") return 0;
+    if (hy) return cc > 2000 ? 0.093 : 0.0155;
+    return cc > 2000 ? 0.186 : 0.031;
+  }
+  function landed(c, cfg) {
+    var cc = countryOf(c.src); if (!cc || !c.price) return null;
+    cfg = Object.assign({}, IMPORT_DEFAULT, cfg || {});
+    var rate = exciseRate(c), excise = Math.round(c.price * rate), transport = +cfg[cc] || 0, fees = +cfg.fees || 0;
+    return { country: cc, rate: rate, excise: excise, transport: transport, fees: fees, total: c.price + excise + transport + fees, ccUnknown: !c.engine_cc };
+  }
   function words(s) { return String(s || "").toLowerCase().split(/\s+/).map(function (w) { return w.replace(/[^0-9a-ząćęłńóśźż.\-]/g, ""); }).filter(Boolean); }
   // f = { q: "toyota yaris, honda jazz", min, max, yearFrom, yearTo, kmMax, fuels: [], gearbox, regions: [], avoid: "anglik, uszkodzony", src: [] }
   function apply(qb, f, opt) {
@@ -30,6 +49,10 @@
     if (f.conds && f.conds.length) qb = f.conds.indexOf("used") >= 0 ? qb.or("cond.is.null,cond.in.(" + f.conds.join(",") + ")") : qb.in("cond", f.conds);   // older rows have no condition yet: count them as used
     if (f.regions && f.regions.length) qb = qb.in("region", f.regions);
     if (f.src && f.src.length) qb = qb.in("src", f.src);
+    var mk = f.market || "pl";   // pl (default) / abroad / all / one country code
+    if (mk === "abroad") qb = qb.in("src", ABROAD_SRC);
+    else if (ABROAD[mk]) qb = qb.eq("src", "AutoScout24 " + mk);
+    else if (mk !== "all") qb = qb.not("src", "in", "(" + ABROAD_SRC.map(function (x) { return '"' + x + '"'; }).join(",") + ")");
     if (opt && opt.since) qb = qb.gte("first_seen", opt.since);
     return qb;
   }
@@ -47,8 +70,9 @@
     if (f.conds && f.conds.length) p.push("condition: " + f.conds.join(" or "));
     if (f.regions && f.regions.length) p.push("regions: " + f.regions.join(", "));
     if (f.avoid) p.push("avoid: " + f.avoid);
+    if (f.market && f.market !== "pl") p.push("market: " + (f.market === "all" ? "Poland and abroad" : f.market === "abroad" ? "cars abroad to import to Poland" : (ABROAD[f.market] || f.market) + ", to import to Poland"));
     if (want) p.push("buyer's notes: " + want);
     return p.join("; ") || "any car";
   }
-  window.AutoQuery = { apply: apply, describe: describe, REGIONS: REGIONS };
+  window.AutoQuery = { apply: apply, describe: describe, REGIONS: REGIONS, ABROAD: ABROAD, ABROAD_SRC: ABROAD_SRC, countryOf: countryOf, landed: landed, IMPORT_DEFAULT: IMPORT_DEFAULT };
 })();
