@@ -450,6 +450,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     while (phBusy < 3 && phQ.length) (function (c) {
       phBusy++;
       app.fetchText(c.url).then(function (res) {
+        if (res && (res.status === 404 || res.status === 410)) return gone(c, true);
         var d = res && res.status === 200 ? P.listingDetails(res.text) : null;
         if (!d || !d.photos.length) return;
         c.image = d.photos[0]; c.photos = d.photos;
@@ -459,6 +460,13 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         if (el) el.innerHTML = '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">';
       }).catch(function () {}).then(function () { phBusy--; fillPhotos(); });
     })(phQ.shift());
+  }
+  // The listing was taken down (sold or expired): drop it from the database and the list
+  function gone(c, quiet) {
+    sb.from("cars").delete().eq("key", c.key).then(function () {});
+    cars = cars.filter(function (x) { return x.key !== c.key; });
+    if (!quiet) { toast("This car was removed from " + c.src + " (probably sold)"); $("det").hidden = true; dc = null; }
+    var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (el) el.remove();
   }
   var COND = { new: "New", repaired: "Repaired", damaged: "Damaged" };
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
@@ -537,6 +545,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var app = window.checkerauto, P = window.AutoParse;
       if (app && app.fetchText && P) return app.fetchText(c.url).then(function (res) {
         if (!dc || dc.key !== c.key) return;
+        if (res && (res.status === 404 || res.status === 410)) { dc.loading = false; drawDet(); return gone(c); }
         var d = res && res.status === 200 ? P.listingDetails(res.text) : null, up = {};
         if (d) {
           if (d.photos && d.photos.length) up.photos = d.photos;

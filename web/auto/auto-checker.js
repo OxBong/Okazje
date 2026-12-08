@@ -372,6 +372,7 @@
   async function details(car) {
     if (car.photos && car.photos.length && car.descr && car.specs) return car;
     var r = await B.fetchText(car.url);
+    if (r.status === 404 || r.status === 410) { await sb.from("cars").delete().eq("key", car.key); throw new Error("the listing was removed"); }
     if (r.status >= 400 || blocked(r)) throw new Error(blocked(r) ? "the site blocked the page" : "HTTP " + r.status);
     var d = listingDetails(r.text);
     car.photos = d.photos.length ? d.photos : car.image ? [car.image] : [];
