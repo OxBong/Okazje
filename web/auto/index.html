@@ -259,8 +259,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         <label><input type="checkbox" value="petrol">Petrol</label><label><input type="checkbox" value="lpg">Petrol + LPG</label><label><input type="checkbox" value="diesel">Diesel</label><label><input type="checkbox" value="hybrid">Hybrid</label><label><input type="checkbox" value="electric">Electric</label>
       </div></div>
       <div class="f s6"><span class="lab">Body (none = any; cars whose site doesn’t say are hidden when ticked)</span><div class="checks" id="fBody">
-        <label><input type="checkbox" value="hatchback">Hatchback</label><label><input type="checkbox" value="sedan">Sedan</label><label><input type="checkbox" value="kombi">Kombi</label><label><input type="checkbox" value="suv">SUV</label><label><input type="checkbox" value="minivan">Minivan</label><label><input type="checkbox" value="coupe">Coupé</label><label><input type="checkbox" value="cabrio">Cabrio</label><label><input type="checkbox" value="pickup">Pickup</label>
+        <label><input type="checkbox" value="city">City car</label><label><input type="checkbox" value="hatchback">Hatchback</label><label><input type="checkbox" value="liftback">Liftback</label><label><input type="checkbox" value="sedan">Sedan</label><label><input type="checkbox" value="kombi">Kombi</label><label><input type="checkbox" value="suv">SUV</label><label><input type="checkbox" value="crossover">Crossover</label><label><input type="checkbox" value="minivan">Minivan</label><label><input type="checkbox" value="van">Van / bus</label><label><input type="checkbox" value="coupe">Coupé</label><label><input type="checkbox" value="cabrio">Cabrio</label><label><input type="checkbox" value="pickup">Pickup</label>
       </div></div>
+      <label class="f s6"><span class="lab">Body or shape, type it (any of them; searched in the body type and the title)</span><input id="fBodyText" placeholder="sportback, 3d, 7 osobowy, shooting brake"></label>
       <div class="f s6"><span class="lab">Region (none = all Poland)</span><div class="checks" id="fRegion"></div></div>
       <div class="f s6"><span class="lab">Sites in Poland (none = all)</span><div class="checks" id="fSrc"><label><input type="checkbox" value="Otomoto">Otomoto</label><label><input type="checkbox" value="OLX">OLX</label><label><input type="checkbox" value="Autoplac">Autoplac</label><label><input type="checkbox" value="Gratka">Gratka</label><label><input type="checkbox" value="Sprzedajemy">Sprzedajemy</label><label><input type="checkbox" value="AutoScout24">AutoScout24</label></div></div>
       <label class="f s6"><span class="lab">Skip titles with</span><input id="fAvoid" placeholder="anglik, uszkodzony, na części"></label>
@@ -396,6 +397,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     picked = (f.picked || []).slice(); drawPicked();
     $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fL100").value = f.l100Max || ""; $("fDays").value = String(f.days || 0);
     $("fBody").querySelectorAll("input").forEach(function (i) { i.checked = (f.bodies || []).indexOf(i.value) >= 0; });
+    $("fBodyText").value = f.bodyText || "";
     $("fName").value = t.name || ""; $("fQ").value = f.qText || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
     $("fYearFrom").value = f.yearFrom || ""; $("fYearTo").value = f.yearTo || ""; $("fKm").value = f.kmMax || ""; $("fGear").value = f.gearbox || "any";
     $("fAvoid").value = f.avoid || ""; $("fWant").value = t.want || ""; $("fAuto").checked = !!t.auto; $("fNotify").checked = !!t.notify;
@@ -412,7 +414,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
     var qText = $("fQ").value.trim();
     t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"), l100Max: (function (v) { return v > 0 ? v : null; })(parseFloat(String($("fL100").value).replace(",", "."))),
-      days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
+      days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
       conds: [].map.call($("fCond").querySelectorAll("input:checked"), function (i) { return i.value; }),
       src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }), market: $("fMarket").value,
@@ -839,7 +841,16 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   document.addEventListener("keydown", function (e) { if ($("lb").hidden) return; if (e.key === "Escape") $("lbC").onclick(); if (e.key === "ArrowLeft") $("lbP").onclick(); if (e.key === "ArrowRight") $("lbN").onclick(); });
 
   // ---- database status + sources ----
+  function feedStatus() {   // accounts on the shared feed: numbers from the owner's car list
+    return DB.sb.rpc("car_feed_stats").then(function (r) {
+      var x = r && r.data, s = $("sync"); if (!x) return;
+      s.className = "sync" + (x.at && Date.now() - new Date(x.at) < 30 * 60e3 ? " ok" : "");
+      s.querySelector("span").textContent = (x.total || 0).toLocaleString("pl-PL") + " cars in database · updated " + ago(x.at);
+      $("srcs").innerHTML = Object.keys(x.src || {}).sort().map(function (k) { return '<div><span>' + esc(k) + '</span><span class="ok">' + (+x.src[k]).toLocaleString("pl-PL") + ' listed now</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
+    }).catch(function () {});
+  }
   function status() {
+    if (CARS === "cars_shared") { $("checkBtn").hidden = true; return feedStatus(); }
     return Promise.all([DB.getSetting("autoCrawl"), DB.getSetting("autoCrawlCfg")]).then(function (r) {
       crawl = r[0]; var s = $("sync");
       s.className = "sync" + (crawl && Date.now() - new Date(crawl.at) < 20 * 60e3 ? " ok" : "");

@@ -43,7 +43,10 @@
     if (f.ccMin) qb = qb.gte("engine_cc", f.ccMin);
     if (f.ccMax) qb = qb.lte("engine_cc", f.ccMax);
     if (f.l100Max) qb = qb.lte("l100", f.l100Max);
-    if (f.bodies && f.bodies.length) qb = qb.in("body", f.bodies);
+    // old "hatchback" rows include city cars, old "suv" rows include crossovers (re-sorted as the server re-reads them)
+    if (f.bodies && f.bodies.length) { var bs = f.bodies.slice(); if (bs.indexOf("city") >= 0 && bs.indexOf("hatchback") < 0) bs.push("hatchback"); if (bs.indexOf("crossover") >= 0 && bs.indexOf("suv") < 0) bs.push("suv"); qb = qb.in("body", bs); }
+    var bt = String(f.bodyText || "").split(/[,;]+/).map(function (s) { return s.trim().toLowerCase().replace(/[%*,()."]/g, ""); }).filter(function (s) { return s.length >= 2; });
+    if (bt.length) qb = qb.or(bt.map(function (w) { return "body.ilike.*" + w + "*,title.ilike.*" + w + "*"; }).join(","));
     if (f.days) qb = qb.gte("first_seen", new Date(Date.now() - f.days * 864e5).toISOString());
     if (f.fuels && f.fuels.length) qb = qb.in("fuel", f.fuels);
     if (f.gearbox && f.gearbox !== "any") qb = qb.eq("gearbox", f.gearbox);
@@ -66,6 +69,7 @@
     if (f.powerMin || f.powerMax) p.push("power " + (f.powerMin || 0) + "-" + (f.powerMax || "any") + " hp");
     if (f.ccMin || f.ccMax) p.push("engine " + (f.ccMin || 0) + "-" + (f.ccMax || "any") + " cm3");
     if (f.bodies && f.bodies.length) p.push("body: " + f.bodies.join("/"));
+    if (f.bodyText) p.push("body/shape: " + f.bodyText);
     if (f.l100Max) p.push("fuel use at most " + f.l100Max + " l/100 km");
     if (f.fuels && f.fuels.length) p.push("fuel: " + f.fuels.join("/"));
     if (f.gearbox && f.gearbox !== "any") p.push("gearbox: " + f.gearbox);
