@@ -240,14 +240,14 @@
     var ins = inspect(c); r.cond = ins.cond; r.flags = ins.flags;
     return r;
   }
-  var noPriceCols = false;
+  var noPriceCols = false, RANK = { new: 1, used: 1, repaired: 2, damaged: 3 };
   async function save(cars) {
     var byKey = {};   // a page can list the same car twice (promoted + normal): one row per car
     cars.forEach(function (c) { if (c && c.price && c.url && c.title) byKey[c.id] = c; });
     var rows = Object.keys(byKey).map(function (k) { return row(byKey[k]); });
     if (!rows.length) return 0;
     var keys = rows.map(function (r) { return r.key; });
-    var old = noPriceCols ? { error: true } : await sb.from("cars").select("key,price,price_was,price_at").in("key", keys);
+    var old = noPriceCols ? { error: true } : await sb.from("cars").select("key,price,price_was,price_at,cond,flags").in("key", keys);
     if (old.error) { noPriceCols = true; old = await sb.from("cars").select("key,price").in("key", keys); }
     var known = {}; (old.data || []).forEach(function (x) { known[x.key] = x; });
     // price changes: keep the previous price so the page can show "was 32 000 zł" (every row carries the columns, so none get blanked)
@@ -255,6 +255,12 @@
       var o = known[r.key];
       if (o && o.price && r.price && o.price !== r.price) { r.price_was = o.price; r.price_at = nowIso(); }
       else { r.price_was = o ? o.price_was : null; r.price_at = o ? o.price_at : null; }
+    });
+    // the list page has no description: keep the condition and red flags already found in the full listing
+    rows.forEach(function (r) {
+      var o = known[r.key]; if (!o || !o.cond) return;
+      if (r.cond === "used" || (RANK[o.cond] || 0) > (RANK[r.cond] || 0)) r.cond = o.cond;
+      if (o.flags && o.flags.length) r.flags = o.flags.concat((r.flags || []).filter(function (f) { return o.flags.indexOf(f) < 0; }));
     });
     var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     if (up.error && /cond|flags|price_was|price_at|column/.test(up.error.message || "")) {   // newer columns not added yet (supabase/auto.sql): save without them
@@ -384,15 +390,44 @@
       if (j.back === "oto" && st.oto) { st.oto.b++; st.oto.page = 1; }
       if (j.back === "olx" && st.olx) { st.olx.b++; st.olx.off = 0; }
       if (/^ab:/.test(j.back || "") && st.ab) { var ab2 = st.ab[j.back.slice(3)]; if (ab2) { ab2.b++; ab2.page = 1; } }
-      errRun[j.lane] = (errRun[j.lane] || 0) + 1;
-      var pauseMin = isBlock ? 360 : errRun[j.lane] >= 5 ? 30 : 0;
-      if (pauseMin && j.lane !== "links") {
-        var until = new Date(Date.now() + pauseMin * 60e3);
-        st.pause[j.lane] = until.toISOString(); errRun[j.lane] = 0;
-        msg = (isBlock ? "the site blocked us, paused until " : "keeps failing, paused until ") + until.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
-      }
-      info.error = msg;
-      B.log("CheckerAuto " + j.s + ": " + msg);
+      info.error = laneFailed(j.lane, msg, isBlock);
+      B.log("CheckerAuto " + j.s + ": " + info.error);
+    }
+  }
+  function laneFailed(lane, msg, isBlock) {
+    errRun[lane] = (errRun[lane] || 0) + 1;
+    var pauseMin = isBlock ? 360 : errRun[lane] >= 5 ? 30 : 0;
+    if (!pauseMin || lane === "links") return msg;
+    var until = new Date(Date.now() + pauseMin * 60e3);
+    st.pause[lane] = until.toISOString(); errRun[lane] = 0;
+    return (isBlock ? "the site blocked us, paused until " : "keeps failing, paused until ") + until.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
+  }
+  // ---- read the full listing of cars your tabs show, so damage written only in the description is known before you see them ----
+  function laneOf(src) {
+    src = String(src || ""); if (/^AutoScout24/.test(src)) return "autoscout24";
+    return { Otomoto: "otomoto", OLX: "olx", Autoplac: "autoplac", Gratka: "gratka", Sprzedajemy: "sprzedajemy" }[src] || null;
+  }
+  var detQ = {}, detKeys = {}, detAt = 0;
+  async function fillDetails(tabs) {
+    if (Date.now() - detAt < 10 * 60e3) return;
+    detAt = Date.now();
+    for (var i = 0; i < tabs.length; i++) {
+      var r = await Q.apply(sb.from("cars").select("*"), tabs[i].f || {}).is("descr", null).order("first_seen", { ascending: false }).limit(100);
+      (r.data || []).forEach(function (c) {
+        var l = laneOf(c.src); if (!l || detKeys[c.key]) return;
+        var q = detQ[l] || (detQ[l] = []); if (q.length >= 300) return;
+        detKeys[c.key] = 1; q.push(c);
+      });
+    }
+  }
+  async function detailStep(lane) {
+    var c = detQ[lane].shift(); delete detKeys[c.key];
+    try { await details(c); errRun[lane] = 0; st.det = (st.det || 0) + 1; }
+    catch (e) {
+      var msg = String(e.message || e).slice(0, 120);
+      if (/removed/.test(msg)) return;
+      msg = laneFailed(lane, msg, /blocked|HTTP 403|HTTP 429/.test(msg));
+      if (st.pause[lane]) B.log("CheckerAuto " + lane + " details: " + msg);
     }
   }
   // Test crawl (GitHub runner): one sequential pass over every step
@@ -426,7 +461,11 @@
 
   // ---- Home server: every site crawls in its own lane at the same time, one page per ~20-28 s per site ----
   var LANE_GAP = 20000, lanes = {}, planCache = null, planAt = 0;
-  async function currentPlan() { if (!planCache || Date.now() - planAt > 5 * 60e3) { planCache = await plan(); planAt = Date.now(); } return planCache; }
+  async function currentPlan() {
+    if (!planCache || Date.now() - planAt > 5 * 60e3) { planCache = await plan(); planAt = Date.now(); }
+    fillDetails(planCache.tabs).catch(function (e) { B.log("CheckerAuto details queue: " + (e.message || e)); });
+    return planCache;
+  }
   async function laneLoop(name) {
     var L = lanes[name];
     for (;;) {
@@ -441,6 +480,8 @@
         if (L.rush) {                               // "Check now": the newest page of every market of this site
           for (var i = 0; i < newest.length; i++) { await runStep(newest[i]); if (i < newest.length - 1) await sleep(gap); }
           L.rush = false;
+        } else if (detQ[name] && detQ[name].length && (L.flip = !L.flip)) {
+          await detailStep(name);                   // every other turn: one full listing of a car your tabs show
         } else {
           var t = L.turn = (L.turn || 0) + 1;      // newest listings every 3rd page, the rest walks the backlog
           await runStep(t % 3 === 1 || !back.length ? newest[Math.floor(t / 3) % newest.length] : back[t % back.length]);

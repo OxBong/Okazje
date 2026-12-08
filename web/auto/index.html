@@ -460,6 +460,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   function kind(v) { return /^BUY/.test(v) ? "buy" : /^MAYBE/.test(v) ? "maybe" : /^SKIP/.test(v) ? "skip" : "wait"; }
   function draw() {
+    cars = cars.filter(fits);
     $("grid").innerHTML = cars.length ? cars.map(card).join("") : '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>';
     fillPhotos();
   }
@@ -476,8 +477,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         var d = res && res.status === 200 ? P.listingDetails(res.text) : null;
         if (!d || !d.photos.length) return;
         c.image = d.photos[0]; c.photos = d.photos;
-        var up = { image: c.image, photos: d.photos }; if (d.desc) up.descr = d.desc; if (Object.keys(d.specs || {}).length) up.specs = d.specs;
-        sb.from("cars").update(up).eq("key", c.key).then(function () {});
+        var up = { image: c.image, photos: d.photos }; if (d.desc) up.descr = c.descr = d.desc; if (Object.keys(d.specs || {}).length) up.specs = c.specs = d.specs;
+        var ins = P.inspect(c); up.cond = c.cond = ins.cond; up.flags = c.flags = ins.flags;
+        sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } });
+        if (!fits(c)) { cars = cars.filter(function (x) { return x.key !== c.key; }); var gone2 = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (gone2) gone2.remove(); return; }
         var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"] .gal');
         if (el) el.innerHTML = '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">';
       }).catch(function () {}).then(function () { phBusy--; fillPhotos(); });
@@ -534,6 +537,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   var hidden = {};
   try { hidden = JSON.parse(localStorage.autoHidden || "{}"); } catch (e) { hidden = {}; }
   function saveHidden() { localStorage.autoHidden = JSON.stringify(hidden); DB.setSetting("autoHidden", Object.keys(hidden).slice(-3000)).catch(function () {}); }
+  // Does the car still fit the tab's condition filter? (damage often shows up only in the description, read later)
+  function fits(c) { var cs = cur && cur.f && cur.f.conds; return !cs || !cs.length || cs.indexOf(c.cond || "used") >= 0; }
+  var COND_WHY = { damaged: "damaged", repaired: "repaired or after an accident", new: "new", used: "used" };
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
   function redFlags(c) {   // automatic checks + Claude's own red flag
     var v = verdicts[cur.id + c.key], fl = (c.flags || []).slice();
@@ -595,6 +601,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (c.price_was && c.price_was !== c.price ? '<div class="hint">Price changed ' + ago(c.price_at) + ': was ' + zl(c.price_was) + '</div>' : "") + landedLine(c) +
       (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
+      (!fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
       landedHtml(c) +
@@ -630,13 +637,13 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var n = 0; dPoll = setInterval(function () {
         sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r2) {
           if (!dc || dc.key !== c.key) return clearInterval(dPoll);
-          if (r2.data && (r2.data.descr || (r2.data.photos && r2.data.photos.length))) { Object.assign(dc, r2.data); dc.loading = false; clearInterval(dPoll); c.photos = dc.photos; drawDet(); }
+          if (r2.data && (r2.data.descr || (r2.data.photos && r2.data.photos.length))) { Object.assign(dc, r2.data); dc.loading = false; clearInterval(dPoll); c.photos = dc.photos; c.cond = dc.cond; c.flags = dc.flags; drawDet(); }
           else if (++n > 20) { dc.loading = false; clearInterval(dPoll); drawDet(); toast("Couldn\u2019t load the details, the home server may be off"); }
         });
       }, 3000);
     });
   }
-  $("detBack").onclick = function () { $("det").hidden = true; dc = null; clearInterval(dPoll); draw(); };
+  $("detBack").onclick = function () { var out = dc && !fits(dc) ? dc : null; $("det").hidden = true; dc = null; clearInterval(dPoll); draw(); if (out) toast("Removed from this list: the listing says it\u2019s " + COND_WHY[out.cond]); };
   $("detBig").onclick = function (e) {
     var ph = dc.photos && dc.photos.length ? dc.photos : [dc.image];
     if (e.target.dataset.d) { dI = (dI + +e.target.dataset.d + ph.length) % ph.length; return drawDet(); }
