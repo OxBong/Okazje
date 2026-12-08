@@ -16,6 +16,10 @@ alter table cars add column if not exists power_hp int;  -- added 2026-12-08 (fi
 alter table cars add column if not exists engine_cc int;
 alter table cars add column if not exists cond text;      -- added 2026-12-08: new / used / repaired / damaged
 alter table cars add column if not exists flags jsonb;    -- red flags (text list)
+alter table cars add column if not exists price_was int;  -- added 2026-12-08: previous price when it changed
+alter table cars add column if not exists price_at timestamptz;
+create index if not exists cars_src on cars (user_id, src);
+create index if not exists cars_drop on cars (user_id, price_at desc);
 create index if not exists cars_seen on cars (user_id, last_seen);
 create index if not exists cars_first on cars (user_id, first_seen desc);
 create index if not exists cars_price on cars (user_id, price);

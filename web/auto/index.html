@@ -157,9 +157,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .cmp th { position: sticky; left: 0; background: var(--surface); text-align: left; color: var(--muted); font-weight: 600; padding: 8px 12px; white-space: nowrap; z-index: 1; }
 .cmp td { padding: 8px 12px; border-left: 1px solid var(--line); min-width: 210px; max-width: 260px; vertical-align: top; }
 .cmp tr + tr td, .cmp tr + tr th { border-top: 1px solid var(--line); }
-.cmp td.top img, .cmp .noimg { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--muted); cursor: pointer; }
+.cmp td.top img, .cmp .noimg { width: 100%; aspect-ratio: 4/3; max-height: 190px; object-fit: cover; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--muted); cursor: pointer; }
 .cmp td.top b { display: block; margin: 8px 0; cursor: pointer; } .cmp td.top .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .cmp td.best { color: var(--good); font-weight: 700; } .cmp td.empty { padding: 30px; color: var(--muted); }
+.landed { font-size: 13px; color: var(--ink); background: var(--accent-soft); border-radius: 10px; padding: 6px 10px; } .landed span { color: var(--muted); }
+.tag.c-abroad { color: var(--ink); }
+.mk { display: grid; gap: 4px; } .mk span { color: var(--muted); font-size: 13px; } .mk.good b { color: var(--good); } .mk.bad b { color: var(--bad); }
+.frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn.ghost { background: transparent; color: var(--muted); }
 .btn.pick.on { background: var(--warn-soft); color: var(--warn); }
 #selN { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; margin-left: 4px; font-size: 12px; }
 .setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
@@ -248,7 +253,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         <label><input type="checkbox" value="hatchback">Hatchback</label><label><input type="checkbox" value="sedan">Sedan</label><label><input type="checkbox" value="kombi">Kombi</label><label><input type="checkbox" value="suv">SUV</label><label><input type="checkbox" value="minivan">Minivan</label><label><input type="checkbox" value="coupe">Coupé</label><label><input type="checkbox" value="cabrio">Cabrio</label><label><input type="checkbox" value="pickup">Pickup</label>
       </div></div>
       <div class="f s6"><span class="lab">Region (none = all Poland)</span><div class="checks" id="fRegion"></div></div>
-      <div class="f s6"><span class="lab">Sites (none = all)</span><div class="checks" id="fSrc"><label><input type="checkbox" value="Otomoto">Otomoto</label><label><input type="checkbox" value="OLX">OLX</label><label><input type="checkbox" value="Autoplac">Autoplac</label><label><input type="checkbox" value="Gratka">Gratka</label><label><input type="checkbox" value="Sprzedajemy">Sprzedajemy</label><label><input type="checkbox" value="AutoScout24">AutoScout24</label></div></div>
+      <label class="f s6"><span class="lab">Where the car is</span><select id="fMarket"><option value="pl">Poland</option><option value="all">Poland + abroad</option><option value="abroad">Abroad (import to Poland)</option><option value="DE">Germany</option><option value="AT">Austria</option><option value="NL">Netherlands</option><option value="BE">Belgium</option></select></label>
+      <div class="f s6"><span class="lab">Sites in Poland (none = all)</span><div class="checks" id="fSrc"><label><input type="checkbox" value="Otomoto">Otomoto</label><label><input type="checkbox" value="OLX">OLX</label><label><input type="checkbox" value="Autoplac">Autoplac</label><label><input type="checkbox" value="Gratka">Gratka</label><label><input type="checkbox" value="Sprzedajemy">Sprzedajemy</label><label><input type="checkbox" value="AutoScout24">AutoScout24</label></div></div>
       <label class="f s6"><span class="lab">Skip titles with</span><input id="fAvoid" placeholder="anglik, uszkodzony, na części"></label>
       <label class="f s6"><span class="lab">Notes for Claude</span><textarea id="fWant" placeholder="First car, cheap to insure, reliable engine"></textarea></label>
       <label class="f s6 toggle">Claude checks new matches<input type="checkbox" id="fAuto"></label>
@@ -257,7 +263,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   </aside>
   <section class="res">
     <div class="bar"><div class="resbar"><span class="checked" id="count"></span><button class="btn small" id="refresh" title="Load the newest data">↻ Refresh</button></div>
-      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option></select></div>
+      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option><option value="drop">Price just dropped</option></select></div>
     <div class="grid" id="grid"></div>
     <button class="btn more" id="more" hidden>Show more</button>
   </section>
@@ -286,8 +292,18 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <div class="hint">Your home server reads every car listing on these sites nonstop, one page every few seconds. The first full pass takes about a day. Photos load only when you open them.</div>
       <div class="srcs" id="srcs"></div>
       <label class="f s6"><span class="lab">Only keep cars up to (zł)</span><input id="cMax" type="number" inputmode="numeric" placeholder="100000 or your highest tab price"></label>
+      <div class="f s6"><span class="lab">Also read cars abroad (AutoScout24; mobile.de blocks robots, so it isn't used)</span><div class="checks" id="cAbroad">
+        <label><input type="checkbox" value="DE">🇩🇪 Germany</label><label><input type="checkbox" value="AT">🇦🇹 Austria</label><label><input type="checkbox" value="NL">🇳🇱 Netherlands</label><label><input type="checkbox" value="BE">🇧🇪 Belgium</label></div></div>
       <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="cLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
       <div class="acts"><button class="btn primary small" id="cSave">Save</button></div>
+      <span class="hint" id="hidInfo"></span>
+    </section>
+    <section class="sheet"><h3>Import costs (cars abroad)</h3>
+      <div class="hint">Used for “≈ … registered in Poland” and the Excel file. Akcyza is worked out per car: 3,1% up to 2.0 l, 18,6% over 2.0 l, less for hybrids, 0 for electric.</div>
+      <div class="frow"><label class="f"><span class="lab">🇩🇪 Transport (zł)</span><input id="iDE" type="number" inputmode="numeric"></label><label class="f"><span class="lab">🇦🇹 Transport (zł)</span><input id="iAT" type="number" inputmode="numeric"></label></div>
+      <div class="frow"><label class="f"><span class="lab">🇳🇱 Transport (zł)</span><input id="iNL" type="number" inputmode="numeric"></label><label class="f"><span class="lab">🇧🇪 Transport (zł)</span><input id="iBE" type="number" inputmode="numeric"></label></div>
+      <label class="f s6"><span class="lab">Other import fees (zł): recycling fee 500, inspection, translations</span><input id="iFees" type="number" inputmode="numeric"></label>
+      <div class="acts"><button class="btn primary small" id="iSave">Save</button></div>
     </section>
     <section class="sheet"><h3>Phone alerts</h3>
       <label class="f s6"><span class="lab">ntfy topic (same as Okazje)</span><input id="nTopic" autocomplete="off" spellcheck="false"></label>
@@ -368,6 +384,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     $("fFuel").querySelectorAll("input").forEach(function (i) { i.checked = (f.fuels || []).indexOf(i.value) >= 0; });
     $("fCond").querySelectorAll("input").forEach(function (i) { i.checked = (f.conds || []).indexOf(i.value) >= 0; });
     $("fSrc").querySelectorAll("input").forEach(function (i) { i.checked = (f.src || []).indexOf(i.value) >= 0; });
+    $("fMarket").value = f.market || "pl";
     $("fRegion").querySelectorAll("input").forEach(function (i) { i.checked = (f.regions || []).indexOf(i.value) >= 0; });
     search(true);
   }
@@ -380,7 +397,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
       conds: [].map.call($("fCond").querySelectorAll("input:checked"), function (i) { return i.value; }),
-      src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }),
+      src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }), market: $("fMarket").value,
       regions: [].map.call($("fRegion").querySelectorAll("input:checked"), function (i) { return i.value; }), avoid: $("fAvoid").value.trim() };
     drawTabs(); saveTabs();
   }
@@ -411,17 +428,22 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 
   // ---- results from the car database ----
   var seq = 0;
+  var LIST_COLS = "key,src,title,price,year,mileage,fuel,gearbox,engine,engine_cc,power,power_hp,body,city,region,url,image,photos,first_seen,cond,flags", oldDb = false;
+  var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
   function search(reset) {
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
-    var q = Q.apply(sb.from("cars").select("key,src,title,price,year,mileage,fuel,gearbox,engine,power,city,region,url,image,photos,first_seen,cond,flags", { count: reset ? "exact" : undefined }), cur.f);
-    q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
+    var q = Q.apply(sb.from("cars").select(LIST_COLS + (oldDb ? "" : ",price_was,price_at"), { count: reset ? "exact" : undefined }), cur.f);
+    if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
+    else q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
     if (reset) $("count").textContent = "Searching…";
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
       if (my !== seq) return;
+      if (r.error && !oldDb && /price_was|price_at/.test(r.error.message || "")) { oldDb = true; return search(reset); }   // columns not added yet
       if (r.error) { $("grid").innerHTML = '<div class="empty">Can’t read the car database: ' + esc(r.error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; $("count").textContent = ""; return; }
       // The same car can be listed twice (dealer reposts, or on two sites): show it once, preferring the copy with a photo
+      r.data = r.data.filter(function (c) { return !hidden[c.key]; });
       var seen = {}; cars.forEach(function (c) { seen[fp(c)] = c; });
       r.data.forEach(function (c) { var k = fp(c), o = seen[k]; if (!o) { seen[k] = c; cars.push(c); } else if (!o.image && c.image) { cars[cars.indexOf(o)] = c; seen[k] = c; } });
       if (reset && r.count != null) $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
@@ -469,6 +491,49 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (el) el.remove();
   }
   var COND = { new: "New", repaired: "Repaired", damaged: "Damaged" };
+  var FLAG = { DE: "🇩🇪", AT: "🇦🇹", NL: "🇳🇱", BE: "🇧🇪" };
+  function flagTag(c) { var cc = Q.countryOf(c.src); return cc ? '<span class="tag c-abroad">' + FLAG[cc] + " " + esc(Q.ABROAD[cc]) + '</span>' : ""; }
+  function dropTag(c) {
+    if (!c.price_was || !c.price || c.price_was === c.price) return "";
+    var d = c.price_was - c.price;
+    return '<span class="tag ' + (d > 0 ? "c-new" : "c-repaired") + '" title="Was ' + zl(c.price_was) + ', changed ' + ago(c.price_at) + '">' + (d > 0 ? "↓ " : "↑ ") + zl(Math.abs(d)) + '</span>';
+  }
+  function landedLine(c) { var L = Q.landed(c, impCfg); return L ? '<div class="landed">≈ <b>' + zl(L.total) + '</b> registered in Poland <span>(akcyza, transport, fees)</span></div>' : ""; }
+  function landedHtml(c) {
+    var L = Q.landed(c, impCfg); if (!L) return "";
+    return '<section class="sheet"><h3>' + FLAG[L.country] + ' Import to Poland</h3><div class="specs">' +
+      '<div>Price</div><div>' + zl(c.price) + '</div>' +
+      '<div>Akcyza (' + (L.rate * 100).toFixed(L.rate * 100 % 1 ? 2 : 1).replace(".", ",") + '%)</div><div>' + zl(L.excise) + (L.ccUnknown ? " (engine size unknown, 18,6% if over 2.0 l)" : "") + '</div>' +
+      '<div>Transport</div><div>' + zl(L.transport) + '</div><div>Fees (recycling, inspection, translations)</div><div>' + zl(L.fees) + '</div>' +
+      '<div><b>Total</b></div><div><b>' + zl(L.total) + '</b></div></div>' +
+      '<span class="hint">Add registration (~180 zł) and, if you buy from a private seller, possibly PCC-3 (2%). Hybrids: plug-ins up to 2.0 l pay no akcyza, check the documents. Change transport and fees in Settings.</span></section>';
+  }
+  // Market check: what similar cars (same first words of the title, year ±1) cost right now
+  var mkCache = {};
+  function marketCheck(c) {
+    var w = String(c.title || "").toLowerCase().replace(/[^0-9a-ząćęłńóśźż ]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2);
+    if (w.length < 2 || !c.price) return;
+    var k = w.join(" ") + "|" + (c.year || "");
+    var done = function (list) {
+      if (!dc || dc.key !== c.key) return;
+      var ps = list.filter(function (x) { return x.key !== c.key && x.price > 1000; }).map(function (x) { return x.price; }).sort(function (a, b) { return a - b; });
+      var el = $("mkCheck"); if (!el) return;
+      if (ps.length < 4) { el.innerHTML = '<span class="hint">Not enough similar cars in the database yet to compare (' + ps.length + ').</span>'; return; }
+      var L = Q.landed(c, impCfg), mine = L ? L.total : c.price;   // a car abroad is compared with its cost once registered here
+      var med = ps[Math.floor(ps.length / 2)], diff = Math.round((mine - med) / med * 100);
+      el.innerHTML = '<div class="mk ' + (diff <= -8 ? "good" : diff >= 8 ? "bad" : "") + '"><b>' + (diff === 0 ? "About the usual price" : Math.abs(diff) + "% " + (diff < 0 ? "cheaper" : "dearer") + " than usual") + '</b>' +
+        '<span>' + (L ? "Counting import costs (" + zl(mine) + "). " : "") + ps.length + ' similar cars (“' + esc(w.join(" ")) + '”' + (c.year ? ", " + (c.year - 1) + "–" + (c.year + 1) : "") + '): middle price ' + zl(med) + ', from ' + zl(ps[0]) + ' to ' + zl(ps[ps.length - 1]) + '</span></div>';
+    };
+    if (mkCache[k]) return done(mkCache[k]);
+    var q = sb.from("cars").select("key,price").gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
+    w.forEach(function (x) { q = q.ilike("title", "%" + x + "%"); });
+    if (c.year) q = q.gte("year", c.year - 1).lte("year", c.year + 1);
+    q.limit(400).then(function (r) { if (r.data) { mkCache[k] = r.data; done(r.data); } });
+  }
+  // Hidden cars ("not interested"): saved to the account so the phone hides them too
+  var hidden = {};
+  try { hidden = JSON.parse(localStorage.autoHidden || "{}"); } catch (e) { hidden = {}; }
+  function saveHidden() { localStorage.autoHidden = JSON.stringify(hidden); DB.setSetting("autoHidden", Object.keys(hidden).slice(-3000)).catch(function () {}); }
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
   function redFlags(c) {   // automatic checks + Claude's own red flag
     var v = verdicts[cur.id + c.key], fl = (c.flags || []).slice();
@@ -489,10 +554,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<span class="src">' + esc(c.src) + '</span>' + (redFlags(c).length ? '<span class="flag" title="' + esc(redFlags(c).join("\n")) + '">🚩 ' + redFlags(c).length + '</span>' : "") + '<span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
       '<div class="body"><h3 data-act="open">' + esc(c.title) + '</h3>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + vb +
+      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + dropTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + landedLine(c) + vb +
       (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
-      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' + pickBtn(c) + '</div></div></article>';
+      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' + pickBtn(c) + '<button class="btn small ghost" data-act="hide" title="Not interested: hide this car">Hide</button></div></div></article>';
   }
   function job(kind, c) { return sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: kind }); }
   function refreshCar(c, tries) {   // wait for the server to add the photos
@@ -527,13 +592,17 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var busy = dc.loading ? '<span class="loading">Loading all photos and details from ' + esc(c.src) + '…</span>' : "";
     $("detSide").innerHTML = '<section class="sheet" data-key="' + esc(c.key) + '"><span class="tag" style="justify-self:start">' + esc(c.src) + '</span><h2>' + esc(c.title) + '</h2>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+      (c.price_was && c.price_was !== c.price ? '<div class="hint">Price changed ' + ago(c.price_at) + ': was ' + zl(c.price_was) + '</div>' : "") + landedLine(c) +
+      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
+      '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
+      landedHtml(c) +
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
     $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
     $("detOpen").href = c.url; $("detOpen").textContent = "Open on " + c.src;
+    marketCheck(c);
   }
   function openCar(c) {
     dc = Object.assign({}, c); dI = 0; $("det").hidden = false; $("det").scrollTop = 0; drawDet();
@@ -588,6 +657,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var a = el.dataset.act;
     if (a === "open") return openCar(c);
     if (a === "pick") return selToggle(c, draw);
+    if (a === "hide") { hidden[c.key] = 1; saveHidden(); cars = cars.filter(function (x) { return x.key !== c.key; }); art.remove(); return toast("Hidden. Settings > Car database can bring hidden cars back."); }
     if (a === "photos") {
       if (c.photos && c.photos.length) return openLb(c.photos, 0);
       openLb([c.image], 0); lbWait = c.key; $("lbNo").textContent = "Loading all photos…";
@@ -616,19 +686,30 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       $("srcs").innerHTML = Object.keys(src).map(function (k) { var x = src[k]; return '<div><span>' + esc(k) + '</span><span class="' + (x.error && (!x.ok || x.failed > x.ok) ? "bad" : "ok") + '">' + (x.error && (!x.ok || x.failed > x.ok) ? esc(x.error) : x.read.toLocaleString("pl-PL") + " read, " + x.added.toLocaleString("pl-PL") + " added") + '</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
       if (crawl && crawl.vday === new Date().toISOString().slice(0, 10)) $("clInfo").textContent = "Verdicts today: " + crawl.vn + ". Claude runs on your home server with your Claude account.";
       var cfg = r[1] || {}; if (document.activeElement !== $("cMax")) $("cMax").value = cfg.maxPrice || ""; if (document.activeElement !== $("cLinks")) $("cLinks").value = cfg.links || "";
+      var ab = Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(Q.ABROAD); $("cAbroad").querySelectorAll("input").forEach(function (i) { i.checked = ab.indexOf(i.value) >= 0; });
     }).catch(function () {});
   }
   function openSettings() {
     status(); $("setp").hidden = false;
     DB.getSetting("autoClaude").then(function (c) { c = c || {}; $("clMode").value = c.mode || "on"; $("clModel").value = c.model || "haiku"; $("clPerDay").value = c.perDay || ""; });
     DB.getSetting("ntfy").then(function (t) { $("nTopic").value = t || ""; });
+    var ic = Object.assign({}, Q.IMPORT_DEFAULT, impCfg || {}); ["DE", "AT", "NL", "BE"].forEach(function (k) { $("i" + k).value = ic[k]; }); $("iFees").value = ic.fees; showHid();
     DB.sb.auth.getUser().then(function (r) { $("acc").textContent = r.data && r.data.user ? "Logged in as " + r.data.user.email : ""; });
     var A = window.checkerauto;
     if (A) { $("appCard").hidden = false; A.appInfo().then(function (i) { $("aVer").textContent = "Version: build " + (i.build || "dev"); $("aAuto").checked = i.autoUpdate; }); }
   }
   $("setBtn").onclick = openSettings;
   $("setClose").onclick = function () { $("setp").hidden = true; };
-  $("cSave").onclick = function () { DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim() }).then(function () { toast("Saved"); }); };
+  $("cSave").onclick = function () {
+    var ab = [].map.call($("cAbroad").querySelectorAll("input:checked"), function (i) { return i.value; });
+    DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim(), abroad: ab }).then(function () { toast("Saved"); });
+  };
+  $("iSave").onclick = function () {
+    impCfg = { DE: n("iDE") || 0, AT: n("iAT") || 0, NL: n("iNL") || 0, BE: n("iBE") || 0, fees: n("iFees") || 0 };
+    DB.setSetting("autoImport", impCfg).then(function () { toast("Saved"); draw(); });
+  };
+  $("hidInfo").onclick = function (e) { if (e.target.id !== "unhide") return; e.preventDefault(); hidden = {}; saveHidden(); showHid(); search(true); toast("All hidden cars are back"); };
+  function showHid() { var k = Object.keys(hidden).length; $("hidInfo").innerHTML = k ? "Hidden cars: " + k + ' · <a href="#" id="unhide">bring them back</a>' : ""; }
   $("clSave").onclick = function () { DB.setSetting("autoClaude", { mode: $("clMode").value, model: $("clModel").value, perDay: n("clPerDay") }).then(function () { toast("Saved"); }); };
   $("nSave").onclick = function () { DB.setSetting("ntfy", $("nTopic").value.trim()).then(function () { toast("Saved"); }); };
   $("nTest").onclick = function () {
@@ -688,16 +769,17 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     ["Engine", function (c) { return c.engine || (c.engine_cc ? c.engine_cc + " cm³" : ""); }],
     ["Power", function (c) { return c.power || (c.power_hp ? c.power_hp + " HP" : ""); }, "power_hp", -1],
     ["Body", function (c) { return c.body || ""; }],
-    ["Condition", function (c) { return COND[c.cond] || (c.cond ? "" : "Used"); }],
+    ["Condition", function (c) { return COND[c.cond] || "Used"; }],
     ["Red flags", function (c) { return (c.flags || []).length ? "🚩 " + c.flags.join("; ") : "None found"; }],
     ["Where", function (c) { return [c.city, c.region].filter(Boolean).join(", "); }],
     ["Site", function (c) { return c.src; }],
     ["Claude", function (c) { return c.verdict || ""; }],
-    ["PCC-3 tax (2%)", function (c) { return c.price ? zl(c.price * 0.02) : ""; }]
+    ["Cost in Poland", function (c) { var L = Q.landed(c, impCfg); return L ? zl(L.total) + " (import)" : c.price ? zl(c.price * 1.02) + " (with PCC-3 2%)" : ""; }, "cost", 1]
   ];
   function selDraw() {
     $("selCount").textContent = sel.length ? "(" + sel.length + ")" : "";
     if (!sel.length) { $("selTable").innerHTML = '<tr><td class="empty">Nothing selected yet. Press ☆ Select on any car in your tabs.</td></tr>'; return; }
+    sel.forEach(function (c) { var L = Q.landed(c, impCfg); c.cost = L ? L.total : c.price ? Math.round(c.price * 1.02) : null; });
     var best = {}; SEL_ROWS.forEach(function (r) { if (!r[2]) return; var vals = sel.map(function (c) { return c[r[2]]; }).filter(function (v) { return v; }); if (vals.length > 1) best[r[2]] = r[3] > 0 ? Math.min.apply(null, vals) : Math.max.apply(null, vals); });
     var h = '<tr><th></th>' + sel.map(function (c) { return '<td class="top" data-key="' + esc(c.key) + '">' + (c.image ? '<img referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">' : '<div class="noimg" data-act="open">No photo</div>') +
       '<b data-act="open">' + esc(c.title) + '</b><div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a><button class="btn small" data-act="unpick">Remove</button></div></td>'; }).join("") + '</tr>';
@@ -747,10 +829,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var cfg = wb.addWorksheet("Settings"), det = wb.addWorksheet("Details");
       cfg.columns = [{ width: 34 }, { width: 14 }, { width: 60 }];
       cfg.addRows([["Your numbers (change them, the Compare sheet updates)", "", ""], ["Km per year", 12000, "how much you drive"], ["Petrol price (zł/l)", 6.2, "update to today's price"],
-        ["Diesel price (zł/l)", 6.3, ""], ["LPG price (zł/l)", 3.1, ""], ["Electricity (zł/kWh)", 1.1, "home charging"], ["Registration (zł)", 180, "plates, registration card, sticker (approx.)"]]);
+        ["Diesel price (zł/l)", 6.3, ""], ["LPG price (zł/l)", 3.1, ""], ["Electricity (zł/kWh)", 1.1, "home charging"], ["Registration (zł)", 180, "plates, registration card, sticker (approx.)"],
+        ["Import fees (zł)", (impCfg && impCfg.fees) || Q.IMPORT_DEFAULT.fees, "cars from abroad: recycling fee 500, inspection, translations"]]);
       cfg.getRow(1).font = { bold: true };
       var COLS = [["Photo", 20], ["Car", 34], ["Link", 12], ["Site", 12], ["Price (zł)", 12], ["Year", 7], ["Mileage (km)", 12], ["Fuel", 11], ["Gearbox", 11], ["Engine (cm³)", 11], ["Power (HP)", 10], ["Body", 11],
-        ["Condition", 11], ["Red flags", 34], ["City", 14], ["Claude", 40], ["PCC-3 tax 2%", 12], ["Registration", 12], ["Insurance OC/AC per year (fill in)", 16], ["Inspection + first repairs (edit)", 16],
+        ["Condition", 11], ["Red flags", 34], ["Where", 16], ["Claude", 40], ["PCC-3 tax 2%", 12], ["Registration", 12], ["Insurance OC/AC per year (fill in)", 16], ["Inspection + first repairs (edit)", 16],
+        ["Akcyza (import)", 12], ["Transport to PL (edit)", 13], ["Import fees (edit)", 12],
         ["Fuel use l/100 km (fill in)", 13], ["Fuel per year", 12], ["Total first year", 14], ["Price per 1000 km left*", 14], ["Notes", 30]];
       ws.columns = COLS.map(function (c) { return { header: c[0], width: c[1] }; });
       var hr = ws.getRow(1); hr.font = { bold: true, color: { argb: "FFFFFFFF" } }; hr.alignment = { wrapText: true, vertical: "middle" }; hr.height = 36;
@@ -758,18 +842,20 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var fuelRef = { petrol: "Settings!$B$3", lpg: "Settings!$B$5", diesel: "Settings!$B$4", hybrid: "Settings!$B$3", electric: "Settings!$B$6" };
       for (var i = 0; i < sel.length; i++) {
         btn.textContent = "Photos " + (i + 1) + "/" + sel.length + "…";
-        var c = sel[i], n = i + 2, v = vmap[c.key], fr = fuelRef[c.fuel] || "Settings!$B$3";
-        var row = ws.addRow([null, c.title, { text: "Open", hyperlink: c.url }, c.src, c.price || null, c.year || null, c.mileage || null, FUEL[c.fuel] || "", c.gearbox || "",
-          c.engine_cc || null, c.power_hp || null, c.body || "", COND[c.cond] || "Used", (c.flags || []).join("; "), c.city || "", (v && v.verdict) || c.verdict || "",
-          { formula: "E" + n + "*2%" }, { formula: "Settings!$B$7" }, null, { formula: "ROUND(E" + n + "*5%,-2)" }, null,
-          { formula: 'IF(U' + n + '="","",ROUND(Settings!$B$2*U' + n + '/100*' + fr + ',0))' },
-          { formula: "E" + n + "+Q" + n + "+R" + n + "+N(S" + n + ")+T" + n + "+N(V" + n + ")" },
+        var c = sel[i], n = i + 2, v = vmap[c.key], fr = fuelRef[c.fuel] || "Settings!$B$3", L = Q.landed(c, impCfg);
+        var row = ws.addRow([null, c.title, { text: "Open", hyperlink: c.url }, c.src, c.price || null, c.year || null, c.mileage || null, FUEL[c.fuel] || "", c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : "",
+          c.engine_cc || null, c.power_hp || null, c.body || "", COND[c.cond] || "Used", (c.flags || []).join("; "),
+          L ? FLAG[L.country] + " " + Q.ABROAD[L.country] + (c.city ? ", " + c.city : "") : [c.city, c.region].filter(Boolean).join(", "), (v && v.verdict) || c.verdict || "",
+          L ? 0 : { formula: "E" + n + "*2%" }, { formula: "Settings!$B$7" }, null, { formula: "ROUND(E" + n + "*5%,-2)" },
+          L ? { formula: "ROUND(E" + n + "*" + (L.rate * 100) + "%,0)" } : 0, L ? L.transport : 0, L ? { formula: "Settings!$B$8" } : 0, null,
+          { formula: 'IF(X' + n + '="","",ROUND(Settings!$B$2*X' + n + '/100*' + fr + ',0))' },
+          { formula: "E" + n + "+Q" + n + "+R" + n + "+N(S" + n + ")+T" + n + "+U" + n + "+V" + n + "+W" + n + "+N(Y" + n + ")" },
           { formula: 'IF(G' + n + '="","",ROUND(E' + n + '/MAX(1,(300000-G' + n + ')/1000),1))' }, ""]);
         row.height = 80; row.alignment = { vertical: "middle", wrapText: true };
         row.getCell(3).font = { color: { argb: "FF2F80FF" }, underline: true };
-        [5, 17, 18, 19, 20, 22, 23].forEach(function (k) { row.getCell(k).numFmt = '#,##0 "zł"'; });
-        row.getCell(7).numFmt = "#,##0"; row.getCell(24).numFmt = '#,##0.0 "zł"';
-        [19, 20, 21, 25].forEach(function (k) { row.getCell(k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF4CC" } }; });
+        [5, 17, 18, 19, 20, 21, 22, 23, 25, 26].forEach(function (k) { row.getCell(k).numFmt = '#,##0 "zł"'; });
+        row.getCell(7).numFmt = "#,##0"; row.getCell(27).numFmt = '#,##0.0 "zł"'; row.getCell(26).font = { bold: true };
+        [19, 20, 22, 23, 24, 28].forEach(function (k) { row.getCell(k).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFF4CC" } }; });
         if ((c.flags || []).length) row.getCell(14).font = { color: { argb: "FFD92D20" }, bold: true };
         var img = c.image ? await photoB64(c.image) : null, ext = img && /png/.test(img.type) ? "png" : img && /jpe?g/.test(img.type) ? "jpeg" : img && /gif/.test(img.type) ? "gif" : null;
         if (ext) ws.addImage(wb.addImage({ base64: img.b64, extension: ext }), { tl: { col: 0.1, row: n - 1 + 0.1 }, ext: { width: 132, height: 98 } });
@@ -783,8 +869,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         det.addRow([]);
       }
       det.columns = [{ width: 28 }, { width: 100 }];
-      ws.autoFilter = { from: "A1", to: "Y1" };
-      ws.addRow([]); ws.addRow(["", "Yellow cells are yours to fill in or change. *Price per 1000 km left assumes the car lasts about 300,000 km."]).font = { italic: true, color: { argb: "FF667085" } };
+      ws.autoFilter = { from: "A1", to: "AB1" };
+      ws.addRow([]); ws.addRow(["", "Yellow cells are yours to fill in or change. Cars from abroad: akcyza instead of PCC-3 (3,1% up to 2.0 l, 18,6% over). *Price per 1000 km left assumes the car lasts about 300,000 km."]).font = { italic: true, color: { argb: "FF667085" } };
       var buf = await wb.xlsx.writeBuffer();
       var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       a.download = "CheckerAuto selected " + new Date().toISOString().slice(0, 10) + ".xlsx"; document.body.appendChild(a); a.click(); a.remove();
@@ -803,6 +889,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     });
     status(); setInterval(status, 60e3);
     selBadge();
+    DB.getSetting("autoImport").then(function (v) { if (v) { impCfg = v; draw(); } });
+    DB.getSetting("autoHidden").then(function (v) { if (Array.isArray(v)) { hidden = {}; v.forEach(function (k) { hidden[k] = 1; }); localStorage.autoHidden = JSON.stringify(hidden); } });
     DB.getSetting("autoSelected").then(function (v) { if (Array.isArray(v)) { sel = v; localStorage.autoSel = JSON.stringify(sel); selBadge(); draw(); if (!$("selp").hidden) selDraw(); } });
     if (location.hash === "#selected") { document.title = "CheckerAuto · Selected"; selDraw(); $("selp").hidden = false; }
     sb.channel("verdicts").on("postgres_changes", { event: "*", schema: "public", table: "car_verdicts" }, function (p) {
