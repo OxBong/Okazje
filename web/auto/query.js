@@ -18,6 +18,13 @@
     if (f.yearFrom) qb = qb.gte("year", f.yearFrom);
     if (f.yearTo) qb = qb.lte("year", f.yearTo);
     if (f.kmMax) qb = qb.lte("mileage", f.kmMax);
+    if (f.kmMin) qb = qb.gte("mileage", f.kmMin);
+    if (f.powerMin) qb = qb.gte("power_hp", f.powerMin);
+    if (f.powerMax) qb = qb.lte("power_hp", f.powerMax);
+    if (f.ccMin) qb = qb.gte("engine_cc", f.ccMin);
+    if (f.ccMax) qb = qb.lte("engine_cc", f.ccMax);
+    if (f.bodies && f.bodies.length) qb = qb.in("body", f.bodies);
+    if (f.days) qb = qb.gte("first_seen", new Date(Date.now() - f.days * 864e5).toISOString());
     if (f.fuels && f.fuels.length) qb = qb.in("fuel", f.fuels);
     if (f.gearbox && f.gearbox !== "any") qb = qb.eq("gearbox", f.gearbox);
     if (f.regions && f.regions.length) qb = qb.in("region", f.regions);
@@ -30,7 +37,10 @@
     if (f.q) p.push("models: " + f.q);
     if (f.min || f.max) p.push("price " + (f.min || 0) + "-" + (f.max || "any") + " zł");
     if (f.yearFrom || f.yearTo) p.push("year " + (f.yearFrom || "any") + "-" + (f.yearTo || "now"));
-    if (f.kmMax) p.push("mileage up to " + f.kmMax + " km");
+    if (f.kmMax || f.kmMin) p.push("mileage " + (f.kmMin || 0) + "-" + (f.kmMax || "any") + " km");
+    if (f.powerMin || f.powerMax) p.push("power " + (f.powerMin || 0) + "-" + (f.powerMax || "any") + " hp");
+    if (f.ccMin || f.ccMax) p.push("engine " + (f.ccMin || 0) + "-" + (f.ccMax || "any") + " cm3");
+    if (f.bodies && f.bodies.length) p.push("body: " + f.bodies.join("/"));
     if (f.fuels && f.fuels.length) p.push("fuel: " + f.fuels.join("/"));
     if (f.gearbox && f.gearbox !== "any") p.push("gearbox: " + f.gearbox);
     if (f.regions && f.regions.length) p.push("regions: " + f.regions.join(", "));
