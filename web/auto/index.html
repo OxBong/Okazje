@@ -509,6 +509,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (reset && r.count != null) $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
       $("more").hidden = r.data.length < PAGE;
       loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
+      // cars whose full listing (description, condition) wasn't read yet: ask the home server to read them first
+      var want = r.data.filter(function (c) { return !c.cond; }).map(function (c) { return c.key; }).slice(0, 40);
+      if (want.length) sb.rpc("car_want_details", { keys: want }).then(function () {}, function () {});
     });
   }
   $("more").onclick = function () { page++; search(false); };
@@ -633,7 +636,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   try { hidden = JSON.parse(localStorage.autoHidden || "{}"); } catch (e) { hidden = {}; }
   function saveHidden() { localStorage.autoHidden = JSON.stringify(hidden); DB.setSetting("autoHidden", Object.keys(hidden).slice(-3000)).catch(function () {}); }
   // Does the car still fit the tab's condition filter? (damage often shows up only in the description, read later)
-  function fits(c) { var f = (cur && cur.f) || {}, cs = f.conds, no = (f.not && f.not.cond) || []; return (!cs || !cs.length || cs.indexOf(c.cond || "used") >= 0) && no.indexOf(c.cond || "used") < 0; }
+  function fits(c) {   // condition not read yet: judge it from the title and the site's details we have
+    var f = (cur && cur.f) || {}, cs = f.conds, no = (f.not && f.not.cond) || [];
+    if ((!cs || !cs.length) && !no.length) return true;
+    var cd = c.cond || (window.AutoParse && !c.descr ? window.AutoParse.inspect(c).cond : null) || "used";
+    return (!cs || !cs.length || cs.indexOf(cd) >= 0) && no.indexOf(cd) < 0;
+  }
   var COND_WHY = { damaged: "damaged", repaired: "repaired or after an accident", new: "new", used: "used" };
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
   function redFlags(c) {   // automatic checks + Claude's own red flag

@@ -513,7 +513,24 @@
     return { Otomoto: "otomoto", OLX: "olx", Autoplac: "autoplac", Gratka: "gratka", Sprzedajemy: "sprzedajemy" }[src] || null;
   }
   var detQ = {}, detKeys = {}, detAt = 0;
+  // cars the app showed to someone (any account) before their listing was read: read those first
+  var wantAt = 0;
+  async function fillWanted() {
+    if (Date.now() - wantAt < 2 * 60e3) return;
+    wantAt = Date.now();
+    var w = await sb.from("car_wanted").select("key").order("at", { ascending: false }).limit(200);
+    if (w.error || !w.data.length) return;
+    var keys = w.data.map(function (x) { return x.key; });
+    await sb.from("car_wanted").delete().in("key", keys);
+    var r = await sb.from("cars").select("*").in("key", keys).is("descr", null);
+    (r.data || []).forEach(function (c) {
+      var l = laneOf(c.src); if (!l || detKeys[c.key]) return;
+      var q = detQ[l] || (detQ[l] = []); if (q.length >= 400) return;
+      detKeys[c.key] = 1; q.unshift(c);
+    });
+  }
   async function fillDetails(tabs) {
+    await fillWanted().catch(function () {});
     if (Date.now() - detAt < 10 * 60e3) return;
     detAt = Date.now();
     for (var i = 0; i < tabs.length; i++) {
