@@ -250,7 +250,7 @@ await window.DB.login(OKAZJE_EMAIL, OKAZJE_PASSWORD);
 log("Okazje home server started" + (findClaude() ? " (Claude verdicts on)" : " (no Claude: hits without verdicts)"));
 window.Checker.runOnce(false).then((r) => log("first check: " + r));
 
-// ---- self-update: pull the repo every 6 h; if it changed, exit so systemd restarts the new version ----
+// ---- self-update: check the repo every 10 min; if it changed, exit so systemd restarts the new version ----
 setInterval(() => {
   try {
     const before = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"]).toString().trim();
@@ -262,4 +262,4 @@ setInterval(() => {
       process.exit(0);
     }
   } catch (e) { log("update check failed: " + e.message); }
-}, 6 * 3600e3);
+}, 10 * 60e3);
