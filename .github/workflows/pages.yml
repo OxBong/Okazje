@@ -17,12 +17,19 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.first.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - run: echo "${GITHUB_SHA}" > web/auto/version.txt   # the desktop app reloads when this changes
       - uses: actions/upload-pages-artifact@v3
         with:
           path: web
+      - id: first
+        uses: actions/deploy-pages@v4
+        continue-on-error: true      # GitHub's artifact service sometimes isn't ready yet right after the upload
+      - if: steps.first.outcome == 'failure'
+        run: sleep 30
       - id: deployment
+        if: steps.first.outcome == 'failure'
         uses: actions/deploy-pages@v4
