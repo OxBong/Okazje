@@ -212,11 +212,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <div class="login" id="login" hidden>
   <form id="lForm">
     <h1><span class="logo"><svg><use href="#car"/></svg></span>CheckerAuto</h1>
-    <p>Log in with your Okazje account.</p>
+    <p>Log in, or create an account with your email.</p>
     <input id="lEmail" type="email" placeholder="Email" autocomplete="username" required>
     <input id="lPw" type="password" placeholder="Password" autocomplete="current-password" required>
     <div class="err" id="lErr"></div>
     <button class="btn primary" type="submit">Log in</button>
+    <button class="btn ghost" type="button" id="lNew">Create an account</button>
   </form>
 </div>
 
@@ -286,10 +287,18 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <div class="acts"><button class="btn small" id="aUpd">Check for updates</button><button class="btn small" id="aLog">Show log</button></div>
       <span class="hint" id="aUpdMsg"></span>
     </section>
-    <section class="sheet"><h3>Claude verdicts</h3>
+    <section class="sheet"><h3>AI verdicts</h3>
+      <label class="f s6" id="aiProvRow"><span class="lab">Who makes the verdicts</span>
+        <select id="aiProv"><option value="server">Home server (Claude)</option><option value="claude">Claude app on this computer (your Claude plan)</option><option value="anthropic">Claude, with an API key</option><option value="openai">ChatGPT, with an OpenAI API key</option><option value="gemini">Gemini, with a Google API key</option><option value="off">Off</option></select></label>
+      <div id="aiLocal" hidden>
+        <label class="f s6" id="aiKeyRow"><span class="lab">API key</span><input id="aiKey" type="password" autocomplete="off" spellcheck="false"></label>
+        <label class="f s6"><span class="lab">Model (empty = default)</span><input id="aiModel" spellcheck="false"></label>
+        <span class="hint" id="aiHint"></span>
+        <div class="acts" id="aiLoginRow"><button class="btn small" id="aiLogin">Log in to Claude</button></div>
+      </div>
       <label class="f s6"><span class="lab">Automatic verdicts (for tabs with “Claude checks new matches” on)</span>
         <select id="clMode"><option value="on">On</option><option value="off">Paused (only when I ask)</option></select></label>
-      <label class="f s6"><span class="lab">Model</span>
+      <label class="f s6" id="clModelRow"><span class="lab">Model</span>
         <select id="clModel"><option value="haiku">Haiku (fast, light on your limit)</option><option value="sonnet">Sonnet (more careful, uses more)</option></select></label>
       <label class="f s6"><span class="lab">Max verdicts per day</span><input id="clPerDay" type="number" inputmode="numeric" placeholder="50"></label>
       <span class="hint" id="clInfo">Claude runs on your home server with your Claude account.</span>
@@ -437,13 +446,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   // ---- results from the car database ----
   var seq = 0;
   var LIST_COLS = "key,src,title,price,year,mileage,fuel,gearbox,engine,engine_cc,power,power_hp,body,city,region,url,image,photos,first_seen,cond,flags", oldDb = false, noFuel = false;
+  var CARS = "cars";   // other accounts read the shared feed (view cars_shared) of the account with the home server
   var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
   function search(reset) {
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
     var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
-    var q = Q.apply(sb.from("cars").select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed"), { count: reset ? "exact" : undefined }), f);
+    var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed"), { count: reset ? "exact" : undefined }), f);
     if (so === "fuel" && !noFuel) q = q.order("l100", { nullsFirst: false });
     else if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
     else q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
@@ -491,7 +501,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         var up = { image: c.image, photos: d.photos }; if (d.desc) up.descr = c.descr = d.desc; if (Object.keys(d.specs || {}).length) up.specs = c.specs = d.specs;
         var ins = P.inspect(c); up.cond = c.cond = ins.cond; up.flags = c.flags = ins.flags;
         var lu = P.fuelUse ? P.fuelUse(c) : null; if (lu != null) up.l100_listed = c.l100_listed = c.l100 = lu;
-        sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; delete up.l100_listed; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } });
+        sb.from(CARS).update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; delete up.l100_listed; sb.from(CARS).update(up).eq("key", c.key).then(function () {}); } });
         if (!fits(c)) { cars = cars.filter(function (x) { return x.key !== c.key; }); var gone2 = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (gone2) gone2.remove(); return; }
         var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"] .gal');
         if (el) el.innerHTML = '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">';
@@ -500,7 +510,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   // The listing was taken down (sold or expired): drop it from the database and the list
   function gone(c, quiet) {
-    sb.from("cars").delete().eq("key", c.key).then(function () {});
+    sb.from(CARS).delete().eq("key", c.key).then(function () {});
     cars = cars.filter(function (x) { return x.key !== c.key; });
     if (!quiet) { toast("This car was removed from " + c.src + " (probably sold)"); $("det").hidden = true; dc = null; }
     var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (el) el.remove();
@@ -574,7 +584,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         '<span>' + (L ? "Counting import costs (" + zl(mine) + "). " : "") + ps.length + ' similar cars (“' + esc(w.join(" ")) + '”' + (c.year ? ", " + (c.year - 1) + "–" + (c.year + 1) : "") + '): middle price ' + zl(med) + ', from ' + zl(ps[0]) + ' to ' + zl(ps[ps.length - 1]) + '</span></div>';
     };
     if (mkCache[k]) return done(mkCache[k]);
-    var q = sb.from("cars").select("key,price").gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
+    var q = sb.from(CARS).select("key,price").gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
     w.forEach(function (x) { q = q.ilike("title", "%" + x + "%"); });
     if (c.year) q = q.gte("year", c.year - 1).lte("year", c.year + 1);
     q.limit(400).then(function (r) { if (r.data) { mkCache[k] = r.data; done(r.data); } });
@@ -597,24 +607,121 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var tags = [c.year, c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : null, FUEL[c.fuel], c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : null, c.engine, c.power, c.city].filter(Boolean);
     var ask = v && v.analysis ? v.analysis.split(/Ask the seller:\s*/i) : [""];
     var nPh = (c.photos || []).length;
-    var vb = v ? (k === "wait" ? '<div class="err vb">' + esc(v.verdict.replace(/^ERROR\s*/, "")) + '</div><button class="btn small" data-act="ask">Ask Claude again</button>'
+    var vb = v ? (k === "wait" ? '<div class="err vb">' + esc(v.verdict.replace(/^ERROR\s*/, "")) + '</div><button class="btn small" data-act="ask">Ask ' + aiName() + ' again</button>'
         : '<div class="verdict ' + k + '"><span class="p">' + k.toUpperCase() + '</span>' + esc(v.verdict.replace(/^(BUY|MAYBE|SKIP)\s*[:\-–]?\s*/, "")) + '</div>')
-      : pending[cur.id + c.key] ? '<div class="verdict wait">Claude is looking at the photos… (about a minute)</div>'
-      : '<button class="btn small vbtn" data-act="ask">Ask Claude for a verdict</button>';
+      : pending[cur.id + c.key] ? '<div class="verdict wait">' + aiName() + ' is looking at the photos… (about a minute)</div>'
+      : '<button class="btn small vbtn" data-act="ask">Ask ' + aiName() + ' for a verdict</button>';
     return '<article class="car" data-key="' + esc(c.key) + '">' +
       '<div class="galwrap"><div class="gal">' + (c.image ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">' : '<span class="none">No photo</span>') + '</div>' +
       '<span class="src">' + esc(c.src) + '</span>' + (redFlags(c).length ? '<span class="flag" title="' + esc(redFlags(c).join("\n")) + '">🚩 ' + redFlags(c).length + '</span>' : "") + '<span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
       '<div class="body"><h3 data-act="open">' + esc(c.title) + '</h3>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
       (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + dropTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + fuelLine(c) + landedLine(c) + vb +
-      (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
+      (ask[0].trim() ? '<details><summary>' + aiName() + '’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
       '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' + pickBtn(c) + '<button class="btn small ghost" data-act="hide" title="Not interested: hide this car">Hide</button></div></div></article>';
   }
+  // ---- AI verdicts: the home server (account that runs it) or this computer's own AI (Claude / ChatGPT / Gemini) ----
+  var hasServer = false, aiI = null, AI_NAME = { server: "Claude", claude: "Claude", anthropic: "Claude", openai: "ChatGPT", gemini: "Gemini" };
+  function localAI() { return !!(aiI && AI_NAME[aiI.provider] && aiI.provider !== "server" && window.checkerauto && window.checkerauto.aiVerdict); }
+  function aiName() { return AI_NAME[localAI() ? aiI.provider : "server"]; }
+  function loadAI() {
+    var A = window.checkerauto;
+    return (A && A.aiInfo ? A.aiInfo() : Promise.resolve(null)).then(function (i) { aiI = i; }).catch(function () { aiI = null; });
+  }
+  function readDetails(c) {   // full listing (photos, description) read by this computer
+    var A = window.checkerauto, P = window.AutoParse;
+    if ((c.photos && c.photos.length > 1 && c.descr) || !A || !A.fetchText) return Promise.resolve(c);
+    return A.fetchText(c.url).then(function (res) {
+      if (!res || res.status !== 200) return c;
+      var d = P.listingDetails(res.text);
+      if (d.photos && d.photos.length) c.photos = d.photos;
+      if (d.desc) c.descr = d.desc;
+      if (d.specs) c.specs = Object.assign({}, c.specs || {}, d.specs);
+      var ins = P.inspect(c); c.cond = ins.cond; c.flags = ins.flags;
+      return c;
+    }).catch(function () { return c; });
+  }
+  function aiCount(add) {
+    var day = new Date().toISOString().slice(0, 10), x = {}; try { x = JSON.parse(localStorage.autoAIcount || "{}"); } catch (e) {}
+    if (x.day !== day) x = { day: day, n: 0 };
+    if (add) { x.n++; localStorage.autoAIcount = JSON.stringify(x); }
+    return x.n;
+  }
+  async function localJudge(c, tab) {
+    var cl = (await DB.getSetting("autoClaude").catch(function () { return null; })) || {};
+    if (aiCount() >= Math.max(1, Math.min(300, +cl.perDay || 50))) throw new Error("Today's limit of AI verdicts is reached (Settings > AI verdicts)");
+    aiCount(true);
+    var r = await sb.from(CARS).select("*").eq("key", c.key).maybeSingle();
+    var car = await readDetails(Object.assign({}, c, r.data || {})), P = window.AutoParse;
+    var hit = P.carHit(car, Q.landed(car, impCfg));
+    var crit = Q.describe(tab.f || {}, tab.want) + ". Judge this exact used car for this buyer: is it what they want, is the price fair for its year, mileage and engine in Poland, and is it safe to buy.";
+    var res = await window.checkerauto.aiVerdict({ prompt: P.carPrompt(hit, crit, AutoLang.get()), photos: hit.photos });
+    var txt = res && res.text ? String(res.text).replace(/\*\*/g, "").replace(/^[\s*#`>_]+/, "") : "", row;
+    if (/^(BUY|MAYBE|SKIP)/i.test(txt)) { var parts = txt.split(/\n\s*\n/); row = { verdict: parts[0].replace(/^(buy|maybe|skip)/i, function (w) { return w.toUpperCase(); }).trim().slice(0, 300), analysis: parts.slice(1).join("\n\n").trim() || null }; }
+    else row = { verdict: "ERROR " + aiName() + ": " + ((res && res.error) || "no clear answer, try again"), analysis: null };
+    row.user_id = DB.uid; row.tab = tab.id; row.key = c.key;
+    await sb.from("car_verdicts").upsert(row);
+    return row;
+  }
+  function askAI(c) {
+    var tab = cur, k = tab.id + c.key;
+    function redraw() { draw(); if (dc && dc.key === c.key) drawDet(); }
+    if (localAI()) {
+      delete verdicts[k]; pending[k] = 1; redraw();
+      return localJudge(c, tab).then(function (row) { verdicts[k] = row; delete pending[k]; redraw(); })
+        .catch(function (e) { delete pending[k]; redraw(); toast(e.message || String(e)); });
+    }
+    if (!hasServer || (aiI && aiI.provider === "off")) return toast(window.checkerauto ? "Choose your AI in Settings > AI verdicts first" : "Your own AI works in the desktop app (Settings > AI verdicts)");
+    delete verdicts[k]; pending[k] = 1; redraw();
+    job("verdict", c).then(function (r) { if (r.error) toast(r.error.message); });
+  }
+  // New matches of tabs with "Claude checks new matches" on, judged by this computer's AI while the app is open
+  var autoBusy = false;
+  async function autoLocal() {
+    if (!localAI() || autoBusy || !DB.uid) return;
+    autoBusy = true;
+    try {
+      var cl = (await DB.getSetting("autoClaude").catch(function () { return null; })) || {};
+      if (cl.mode === "off") return;
+      for (var i = 0; i < tabs.length; i++) {
+        var t = tabs[i]; if (!t.auto) continue;
+        var r = await Q.apply(sb.from(CARS).select("*"), t.f, { since: t.created || new Date(Date.now() - 864e5).toISOString() }).order("first_seen", { ascending: false }).limit(15);
+        if (r.error || !r.data.length) continue;
+        var done = await sb.from("car_verdicts").select("key").eq("tab", t.id).in("key", r.data.map(function (c) { return c.key; }));
+        var have = {}; (done.data || []).forEach(function (x) { have[x.key] = 1; });
+        var n = 0;
+        for (var j = 0; j < r.data.length && n < 3; j++) if (!have[r.data[j].key]) {
+          n++;
+          var row = await localJudge(r.data[j], t).catch(function (e) { return { stop: e }; });
+          if (row.stop) return;
+          if (t.id === cur.id) { verdicts[t.id + row.key] = row; draw(); }
+        }
+      }
+    } finally { autoBusy = false; }
+  }
+  setInterval(autoLocal, 10 * 60e3);
+  function aiForm() {
+    var p = $("aiProv").value, loc = p !== "server" && p !== "off", I = aiI || {}, has = (I.hasKey || {})[p];
+    $("aiLocal").hidden = !loc; $("clModelRow").hidden = p !== "server";
+    $("aiKeyRow").hidden = !/^(anthropic|openai|gemini)$/.test(p); $("aiLoginRow").hidden = p !== "claude";
+    $("aiKey").value = ""; $("aiKey").placeholder = has ? "Saved (paste a new one to replace it)" : "Paste your key";
+    $("aiModel").placeholder = ((I.defaults || {})[p]) || "";
+    $("aiModel").value = p === I.provider ? (I.model || "") : "";
+    $("aiHint").textContent = {
+      claude: I.claudeFound ? "Uses Claude Code on this computer with your own Claude plan. Log in once." : "Claude Code isn't installed on this computer. “Log in to Claude” opens the install page.",
+      anthropic: "Get a key at console.anthropic.com > API keys (paid per use). The key stays encrypted on this computer.",
+      openai: "Get a key at platform.openai.com > API keys (paid per use; a ChatGPT Plus plan doesn't include it). The key stays encrypted on this computer.",
+      gemini: "Get a free key at aistudio.google.com > Get API key. The key stays encrypted on this computer."
+    }[p] || "";
+    $("clInfo").textContent = p === "server" ? "Claude runs on your home server with your Claude account." : p !== "off" ? "Verdicts are made by this computer while the app is open." : "No AI verdicts.";
+  }
+  $("aiProv").onchange = aiForm;
+  $("aiLogin").onclick = function () { window.checkerauto.aiLogin().then(function (m) { toast(m); }); };
   function job(kind, c) { return sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: kind }); }
   function refreshCar(c, tries) {   // wait for the server to add the photos
     setTimeout(function () {
-      sb.from("cars").select("photos").eq("key", c.key).maybeSingle().then(function (r) {
+      sb.from(CARS).select("photos").eq("key", c.key).maybeSingle().then(function (r) {
         if (r.data && r.data.photos && r.data.photos.length) { c.photos = r.data.photos; draw(); if (lbWait === c.key) openLb(c.photos, 0); }
         else if (tries > 0) refreshCar(c, tries - 1);
         else if (lbWait === c.key) { lbWait = null; toast("Couldn’t load the photos, open the listing instead"); }
@@ -627,11 +734,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function verdictHtml(c) {
     var v = verdicts[cur.id + c.key], k = v ? kind(v.verdict) : "wait";
     var ask = v && v.analysis ? v.analysis.split(/Ask the seller:\s*/i) : [""];
-    return (v ? (k === "wait" ? '<div class="err vb">' + esc(v.verdict.replace(/^ERROR\s*/, "")) + '</div><button class="btn small" data-act="ask">Ask Claude again</button>'
+    return (v ? (k === "wait" ? '<div class="err vb">' + esc(v.verdict.replace(/^ERROR\s*/, "")) + '</div><button class="btn small" data-act="ask">Ask ' + aiName() + ' again</button>'
         : '<div class="verdict ' + k + '"><span class="p">' + k.toUpperCase() + '</span>' + esc(v.verdict.replace(/^(BUY|MAYBE|SKIP)\s*[:\-–]?\s*/, "")) + '</div>')
-      : pending[cur.id + c.key] ? '<div class="verdict wait">Claude is looking at the photos… (about a minute)</div>'
-      : '<button class="btn small vbtn" data-act="ask">Ask Claude for a verdict</button>') +
-      (ask[0].trim() ? '<details open><summary>Claude\u2019s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
+      : pending[cur.id + c.key] ? '<div class="verdict wait">' + aiName() + ' is looking at the photos… (about a minute)</div>'
+      : '<button class="btn small vbtn" data-act="ask">Ask ' + aiName() + ' for a verdict</button>') +
+      (ask[0].trim() ? '<details open><summary>' + aiName() + '\u2019s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "");
   }
   function drawDet() {
@@ -651,7 +758,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
       landedHtml(c) + historyHtml(c) +
-      '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
+      '<section class="sheet" data-key="' + esc(c.key) + '"><h3>' + aiName() + '</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
     $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
     $("detOpen").href = c.url; $("detOpen").textContent = "Open on " + c.src;
@@ -660,7 +767,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function openCar(c) {
     dc = Object.assign({}, c); dI = 0; $("det").hidden = false; $("det").scrollTop = 0; drawDet();
     clearInterval(dPoll);
-    sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r) {
+    sb.from(CARS).select("*").eq("key", c.key).maybeSingle().then(function (r) {
       if (r.data) dc = Object.assign(dc, r.data);
       if (dc.descr && dc.photos && dc.photos.length && dc.specs) return drawDet();
       dc.loading = true; drawDet();
@@ -675,13 +782,13 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
           if (d.specs && Object.keys(d.specs).length) up.specs = d.specs;
         }
         dc.loading = false;
-        if (Object.keys(up).length) { Object.assign(dc, up); var ins = P.inspect(dc); up.cond = dc.cond = c.cond = ins.cond; up.flags = dc.flags = c.flags = ins.flags; if (up.photos) c.photos = up.photos; var lu = P.fuelUse ? P.fuelUse(dc) : null; if (lu != null) up.l100_listed = dc.l100_listed = dc.l100 = c.l100_listed = c.l100 = lu; sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; delete up.l100_listed; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } }); }
+        if (Object.keys(up).length) { Object.assign(dc, up); var ins = P.inspect(dc); up.cond = dc.cond = c.cond = ins.cond; up.flags = dc.flags = c.flags = ins.flags; if (up.photos) c.photos = up.photos; var lu = P.fuelUse ? P.fuelUse(dc) : null; if (lu != null) up.l100_listed = dc.l100_listed = dc.l100 = c.l100_listed = c.l100 = lu; sb.from(CARS).update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; delete up.l100_listed; sb.from(CARS).update(up).eq("key", c.key).then(function () {}); } }); }
         else toast("Couldn\u2019t read the listing" + (res && res.status ? " (" + res.status + ")" : ""));
         drawDet();
       });
       sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: "details" }).then(function () {});
       var n = 0; dPoll = setInterval(function () {
-        sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r2) {
+        sb.from(CARS).select("*").eq("key", c.key).maybeSingle().then(function (r2) {
           if (!dc || dc.key !== c.key) return clearInterval(dPoll);
           if (r2.data && (r2.data.descr || (r2.data.photos && r2.data.photos.length))) { Object.assign(dc, r2.data); dc.loading = false; clearInterval(dPoll); c.photos = dc.photos; c.cond = dc.cond; c.flags = dc.flags; drawDet(); }
           else if (++n > 20) { dc.loading = false; clearInterval(dPoll); drawDet(); toast("Couldn\u2019t load the details, the home server may be off"); }
@@ -699,7 +806,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   $("detSide").onclick = function (e) {
     var el = e.target.closest("[data-act]"); if (!el || !dc) return;
     if (el.dataset.act === "pick") return selToggle(dc, drawDet);
-    if (el.dataset.act === "ask") { delete verdicts[cur.id + dc.key]; pending[cur.id + dc.key] = 1; drawDet(); job("verdict", dc); }
+    if (el.dataset.act === "ask") askAI(dc);
     if (el.dataset.act === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
     if (el.dataset.act === "history") openHistory(dc);
   };
@@ -717,7 +824,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       openLb([c.image], 0); lbWait = c.key; $("lbNo").textContent = "Loading all photos…";
       job("photos", c).then(function () { refreshCar(c, 15); });
     }
-    if (a === "ask") { delete verdicts[cur.id + c.key]; pending[cur.id + c.key] = 1; draw(); job("verdict", c).then(function (r) { if (r.error) toast(r.error.message); }); }
+    if (a === "ask") askAI(c);
     if (a === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
   };
   // ---- photo viewer ----
@@ -751,6 +858,15 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     DB.sb.auth.getUser().then(function (r) { $("acc").textContent = r.data && r.data.user ? "Logged in as " + r.data.user.email : ""; });
     var A = window.checkerauto;
     if (A) { $("appCard").hidden = false; A.appInfo().then(function (i) { $("aVer").textContent = "Version: build " + (i.build || "dev"); $("aAuto").checked = i.autoUpdate; }); }
+    var srv = $("aiProv").querySelector('option[value="server"]'); srv.hidden = srv.disabled = !hasServer;
+    var canLocal = !!(A && A.aiInfo);
+    [].forEach.call($("aiProv").options, function (o) { if (o.value !== "off" && o.value !== "server") o.hidden = o.disabled = !canLocal; });
+    loadAI().then(function () {
+      var pv = aiI && aiI.provider; if (!pv || (pv === "server" && !hasServer) || (!canLocal && pv !== "off")) pv = hasServer ? "server" : "off";
+      $("aiProv").value = pv;
+      aiForm();
+      if (!canLocal && !hasServer) $("clInfo").textContent = "Your own Claude, ChatGPT or Gemini works in the CheckerAuto desktop app (Mac/Windows).";
+    });
   }
   $("setBtn").onclick = openSettings;
   $("setClose").onclick = function () { $("setp").hidden = true; };
@@ -764,7 +880,15 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   };
   $("hidInfo").onclick = function (e) { if (e.target.id !== "unhide") return; e.preventDefault(); hidden = {}; saveHidden(); showHid(); search(true); toast("All hidden cars are back"); };
   function showHid() { var k = Object.keys(hidden).length; $("hidInfo").innerHTML = k ? "Hidden cars: " + k + ' · <a href="#" id="unhide">bring them back</a>' : ""; }
-  $("clSave").onclick = function () { DB.setSetting("autoClaude", { mode: $("clMode").value, model: $("clModel").value, perDay: n("clPerDay") }).then(function () { toast("Saved"); }); };
+  $("clSave").onclick = function () {
+    var A = window.checkerauto, p = $("aiProv").value, done = DB.setSetting("autoClaude", { mode: $("clMode").value, model: $("clModel").value, perDay: n("clPerDay") });
+    if (A && A.aiSet) {
+      var v = { provider: p, model: $("aiModel").value.trim() }, key = $("aiKey").value.trim();
+      if (key) { v.key = key; v.for = p; }
+      done = done.then(function () { return A.aiSet(v); }).then(function (i) { aiI = i; aiForm(); draw(); setTimeout(autoLocal, 3000); });
+    }
+    done.then(function () { toast("Saved"); }).catch(function (e) { toast(e.message || "Couldn't save"); });
+  };
   $("nSave").onclick = function () { DB.setSetting("ntfy", $("nTopic").value.trim()).then(function () { toast("Saved"); }); };
   $("nTest").onclick = function () {
     var t = $("nTopic").value.trim(); if (!t) return toast("Set a topic first");
@@ -808,7 +932,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function selToggle(c, after) {
     if (isSel(c.key)) { sel = sel.filter(function (s) { return s.key !== c.key; }); selSave(); toast("Removed from Selected"); return after && after(); }
     sel.push(snap(c)); selSave(); toast("Added to Selected (" + sel.length + ")"); after && after();
-    sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r) {   // keep a full copy: listings disappear from the sites
+    sb.from(CARS).select("*").eq("key", c.key).maybeSingle().then(function (r) {   // keep a full copy: listings disappear from the sites
       if (!r.data) return; var i = sel.findIndex(function (s) { return s.key === c.key; }); if (i < 0) return;
       var s = snap(Object.assign({}, c, r.data)); s.verdict = s.verdict || sel[i].verdict; sel[i] = s; selSave();
     });
@@ -940,7 +1064,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     DB.getSetting("autoLang").then(function (l) { if (l && !localStorage.autoLang) AutoLang.set(l); }).catch(function () {});
     $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");
     if (innerWidth <= 860) $("filtBox").open = false;
-    DB.getSetting("autoTabs").then(function (t) {
+    DB.getSetting("autoCrawl").catch(function () { return null; }).then(function (st) {
+      hasServer = !!st; CARS = hasServer ? "cars" : "cars_shared";
+      return loadAI();
+    }).then(function () { setTimeout(autoLocal, 60e3); return DB.getSetting("autoTabs"); }).then(function (t) {
       tabs = Array.isArray(t) && t.length ? t : [newTab()];
       open(tabs.find(function (x) { return x.id === localStorage.autoTab; }) || tabs[0]);
     });
@@ -957,6 +1084,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   $("lForm").onsubmit = function (e) {
     e.preventDefault();
     DB.login($("lEmail").value.trim(), $("lPw").value).then(start).catch(function (x) { $("lErr").textContent = x.message || "Couldn't log in"; });
+  };
+  $("lNew").onclick = function () {
+    var em = $("lEmail").value.trim(), pw = $("lPw").value;
+    if (!em || pw.length < 6) { $("lErr").textContent = "Type your email and a password (6+ characters) first"; return; }
+    DB.signup(em, pw).then(function (d) {
+      if (d && d.session) return DB.session().then(start);
+      $("lErr").textContent = "Account created. Open the email we sent you to confirm it, then log in here.";
+    }).catch(function (x) { $("lErr").textContent = x.message || "Couldn't create the account"; });
   };
   DB.session().then(function (s) { if (s) start(); else $("login").hidden = false; });
 })();

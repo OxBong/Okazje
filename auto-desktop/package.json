@@ -21,6 +21,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "ai.js",
       "build-info.json",
       "web/**/*",
       "build/icon.png"

@@ -58,7 +58,32 @@
     "Right-hand drive (UK car)": "Kierownica po prawej (auto z UK)", "Germany": "Niemcy", "Austria": "Austria", "Netherlands": "Holandia", "Belgium": "Belgia",
     "The listing doesn’t show the VIN. Ask the seller for it (with the plate number and first registration date) to check the car’s history for free.": "Ogłoszenie nie pokazuje VIN. Poproś sprzedającego o VIN, numer rejestracyjny i datę pierwszej rejestracji, aby za darmo sprawdzić historię auta."
   };
+  Object.assign(D, {
+    "Log in, or create an account with your email.": "Zaloguj się albo załóż konto na swój email.", "Create an account": "Załóż konto",
+    "Type your email and a password (6+ characters) first": "Najpierw wpisz email i hasło (min. 6 znaków)",
+    "Account created. Open the email we sent you to confirm it, then log in here.": "Konto założone. Otwórz maila, który wysłaliśmy, potwierdź konto i zaloguj się tutaj.",
+    "Couldn't create the account": "Nie udało się założyć konta", "AI verdicts": "Oceny AI", "Who makes the verdicts": "Kto robi oceny",
+    "Home server (Claude)": "Serwer domowy (Claude)", "Claude app on this computer (your Claude plan)": "Claude na tym komputerze (Twój plan Claude)",
+    "Claude, with an API key": "Claude, z kluczem API", "ChatGPT, with an OpenAI API key": "ChatGPT, z kluczem API OpenAI", "Gemini, with a Google API key": "Gemini, z kluczem API Google",
+    "Off": "Wyłączone", "API key": "Klucz API", "Model (empty = default)": "Model (puste = domyślny)", "Log in to Claude": "Zaloguj do Claude",
+    "Uses Claude Code on this computer with your own Claude plan. Log in once.": "Używa Claude Code na tym komputerze z Twoim planem Claude. Zaloguj się raz.",
+    "Claude Code isn't installed on this computer. “Log in to Claude” opens the install page.": "Claude Code nie jest zainstalowany. „Zaloguj do Claude” otworzy stronę instalacji.",
+    "Get a key at console.anthropic.com > API keys (paid per use). The key stays encrypted on this computer.": "Klucz weźmiesz na console.anthropic.com > API keys (płatne za użycie). Klucz zostaje zaszyfrowany na tym komputerze.",
+    "Get a key at platform.openai.com > API keys (paid per use; a ChatGPT Plus plan doesn't include it). The key stays encrypted on this computer.": "Klucz weźmiesz na platform.openai.com > API keys (płatne za użycie; ChatGPT Plus go nie obejmuje). Klucz zostaje zaszyfrowany na tym komputerze.",
+    "Get a free key at aistudio.google.com > Get API key. The key stays encrypted on this computer.": "Darmowy klucz weźmiesz na aistudio.google.com > Get API key. Klucz zostaje zaszyfrowany na tym komputerze.",
+    "Verdicts are made by this computer while the app is open.": "Oceny robi ten komputer, gdy aplikacja jest otwarta.", "No AI verdicts.": "Bez ocen AI.",
+    "Your own Claude, ChatGPT or Gemini works in the CheckerAuto desktop app (Mac/Windows).": "Własny Claude, ChatGPT lub Gemini działa w aplikacji CheckerAuto na komputer (Mac/Windows).",
+    "Saved (paste a new one to replace it)": "Zapisany (wklej nowy, żeby zmienić)", "Paste your key": "Wklej swój klucz",
+    "Choose your AI in Settings > AI verdicts first": "Najpierw wybierz AI w Ustawienia > Oceny AI",
+    "Your own AI works in the desktop app (Settings > AI verdicts)": "Własne AI działa w aplikacji na komputer (Ustawienia > Oceny AI)",
+    "Today's limit of AI verdicts is reached (Settings > AI verdicts)": "Dzisiejszy limit ocen AI wyczerpany (Ustawienia > Oceny AI)",
+    "Couldn't save": "Nie udało się zapisać",
+    "Install Claude Code first (the page just opened), then press this again.": "Najpierw zainstaluj Claude Code (strona właśnie się otworzyła), potem kliknij ponownie.",
+    "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
+  });
   var R = [
+    [/^Ask (Claude|ChatGPT|Gemini) again$/, "Zapytaj $1 ponownie"], [/^Ask (Claude|ChatGPT|Gemini) for a verdict$/, "Zapytaj $1 o ocenę"],
+    [/^(Claude|ChatGPT|Gemini) is looking at the photos… \(about a minute\)$/, "$1 ogląda zdjęcia… (około minuty)"], [/^(Claude|ChatGPT|Gemini)’s full analysis$/, "Pełna analiza: $1"],
     [/^Price changed (.+): was (.+)$/, function (m, a, w) { return "Cena zmieniona " + tr(a) + ": było " + w; }], [/^(\S+ )?Import to Poland$/, function (m, f) { return (f || "") + "Import do Polski"; }], [/^(\S+ )(Germany|Austria|Netherlands|Belgium|Poland)$/, function (m, f, c) { return f + (D[c] || (c === "Poland" ? "Polska" : c)); }],
     [/^Counting import costs \((.+)\)\. (\d+) similar cars \((.+)\): middle price (.+), from (.+) to (.+)$/, "Z kosztami importu ($1). $2 podobnych aut ($3): środkowa cena $4, od $5 do $6"],
     [/^(.+) \(≈(.+) l of LPG\)$/, "$1 (≈$2 l LPG)"], [/^Very low mileage for its age \((.+) km a year\): possible rolled-back odometer$/, "Bardzo mały przebieg jak na wiek ($1 km rocznie): możliwe cofnięty licznik"],

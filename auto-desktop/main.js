@@ -82,6 +82,11 @@ ipcMain.handle("openHistory", async (_e, v) => {
   w.webContents.on("did-finish-load", () => { [800, 2500, 6000].forEach((ms) => setTimeout(() => { if (!w.isDestroyed()) w.webContents.executeJavaScript(code).catch(() => 0); }, ms)); });
   await w.loadURL("https://historiapojazdu.gov.pl/");
 });
+const AI = require("./ai.js").create(prefs, (p) => fs.writeFileSync(prefsFile(), JSON.stringify(p)));
+ipcMain.handle("aiInfo", () => AI.info());
+ipcMain.handle("aiSet", (_e, v) => AI.set(v || {}));
+ipcMain.handle("aiVerdict", (_e, v) => AI.verdict(v || {}));
+ipcMain.handle("aiLogin", () => AI.login());
 ipcMain.handle("openLog", () => shell.openPath(path.join(app.getPath("userData"), "log.txt")));
 let updating = false;
 // A new website version (web/auto/version.txt changes on every deploy): reload the page, right away if the window
