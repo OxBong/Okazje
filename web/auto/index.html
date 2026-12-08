@@ -111,6 +111,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 @media (max-width: 520px) { .f, .f.s2 { grid-column: span 6; } }
 .lab { font-size: 12px; font-weight: 600; color: var(--muted); }
 .hint { font-size: 12px; color: var(--muted); }
+.tab .ren { font-style: normal; opacity: .55; cursor: pointer; padding: 0 2px; }
+.tab .ren:hover { opacity: 1; }
+.tab input.tabname { width: 140px; padding: 2px 6px; font: inherit; border-radius: 6px; }
 .checks { display: flex; flex-wrap: wrap; gap: 6px; }
 .checks label { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
 .checks input { width: auto; accent-color: var(--accent); }
@@ -379,19 +382,36 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function tabTitle(t) { return t.name || (t.f.q ? t.f.q : t.f.max ? "Up to " + zl(t.f.max) : "New search"); }
   function drawTabs() {
     $("tabs").innerHTML = tabs.map(function (t) {
-      return '<button class="tab' + (t === cur ? " on" : "") + '" data-id="' + t.id + '"><span>' + esc(tabTitle(t)) + '</span>' + (t.auto ? "<b>AI</b>" : "") + (tabs.length > 1 ? '<i data-x="1" aria-label="Close tab">×</i>' : "") + '</button>';
+      return '<button class="tab' + (t === cur ? " on" : "") + '" data-id="' + t.id + '"><span>' + esc(tabTitle(t)) + '</span>' + (t === cur ? '<i data-ren="1" class="ren" title="Rename tab">✎</i>' : "") + (t.auto ? "<b>AI</b>" : "") + (tabs.length > 1 ? '<i data-x="1" aria-label="Close tab">×</i>' : "") + '</button>';
     }).join("") + '<button class="newtab" id="plus" aria-label="New tab">+</button>';
   }
+  // rename a tab right on the tab bar: ✎ on the open tab, or double-click any tab
+  function renameTab(b, t) {
+    var sp = b.querySelector("span"), inp = document.createElement("input");
+    inp.className = "tabname"; inp.value = t.name || ""; inp.placeholder = tabTitle(t); inp.maxLength = 40;
+    sp.replaceWith(inp); inp.focus(); inp.select();
+    var done = false;
+    function finish(save) {
+      if (done) return; done = true;
+      if (save) { t.name = inp.value.trim(); if (t === cur) $("fName").value = t.name; saveTabs(); }
+      drawTabs();
+    }
+    inp.onkeydown = function (e) { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); e.stopPropagation(); };
+    inp.onblur = function () { finish(true); };
+    inp.onclick = function (e) { e.stopPropagation(); };
+  }
+  $("tabs").ondblclick = function (e) { var b = e.target.closest(".tab"); if (!b || e.target.tagName === "INPUT") return; var t = tabs.find(function (x) { return x.id === b.dataset.id; }); if (t) renameTab(b, t); };
   $("tabs").onclick = function (e) {
     if (e.target.id === "plus") { var t = newTab(); tabs.push(t); saveTabs(); open(t); $("fQ").focus(); return; }
     var b = e.target.closest(".tab"); if (!b) return;
     var t = tabs.find(function (x) { return x.id === b.dataset.id; });
+    if (e.target.dataset.ren) return renameTab(b, t);
     if (e.target.dataset.x) {
       var i = tabs.indexOf(t); tabs.splice(i, 1); saveTabs();
       if (t === cur) open(tabs[Math.max(0, i - 1)]); else drawTabs();
       return;
     }
-    open(t);
+    if (t !== cur) open(t);
   };
   function open(t) {
     cur = t; localStorage.autoTab = t.id; drawTabs();
