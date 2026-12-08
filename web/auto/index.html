@@ -423,6 +423,26 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function kind(v) { return /^BUY/.test(v) ? "buy" : /^MAYBE/.test(v) ? "maybe" : /^SKIP/.test(v) ? "skip" : "wait"; }
   function draw() {
     $("grid").innerHTML = cars.length ? cars.map(card).join("") : '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>';
+    fillPhotos();
+  }
+  // Desktop app: cars saved without a photo get one from their listing page (a few at a time, saved for everyone)
+  var phQ = [], phTried = {}, phBusy = 0;
+  function fillPhotos() {
+    var app = window.checkerauto, P = window.AutoParse;
+    if (!app || !app.fetchText || !P) return;
+    cars.forEach(function (c) { if (!c.image && !phTried[c.key]) { phTried[c.key] = 1; phQ.push(c); } });
+    while (phBusy < 3 && phQ.length) (function (c) {
+      phBusy++;
+      app.fetchText(c.url).then(function (res) {
+        var d = res && res.status === 200 ? P.listingDetails(res.text) : null;
+        if (!d || !d.photos.length) return;
+        c.image = d.photos[0]; c.photos = d.photos;
+        var up = { image: c.image, photos: d.photos }; if (d.desc) up.descr = d.desc; if (Object.keys(d.specs || {}).length) up.specs = d.specs;
+        sb.from("cars").update(up).eq("key", c.key).then(function () {});
+        var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"] .gal');
+        if (el) el.innerHTML = '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">';
+      }).catch(function () {}).then(function () { phBusy--; fillPhotos(); });
+    })(phQ.shift());
   }
   var COND = { new: "New", repaired: "Repaired", damaged: "Damaged" };
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
