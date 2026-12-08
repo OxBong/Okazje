@@ -7,5 +7,6 @@ contextBridge.exposeInMainWorld("checkerauto", {
   checkUpdate: () => ipcRenderer.invoke("checkUpdate"),
   openLog: () => ipcRenderer.invoke("openLog"),
   fetchText: (url) => ipcRenderer.invoke("fetchText", url),
-  fetchImage: (url) => ipcRenderer.invoke("fetchImage", url)
+  fetchImage: (url) => ipcRenderer.invoke("fetchImage", url),
+  openHistory: (v) => ipcRenderer.invoke("openHistory", v)
 });
