@@ -13,7 +13,7 @@ Every push to main that changes the app runs "Build apps", which makes `Okazje-x
 
 ## CheckerAuto (cars)
 A spinoff for used cars, blue theme: **web/auto/** (page), **web/auto/query.js** (filters), **web/auto/auto-checker.js** (runs on the home server).
-- The home server reads every car listing on Otomoto and OLX nonstop (one page every few seconds, price bands up to your highest tab price or 100k zł) into the `cars` table. Listings not seen for 5 days are hidden, after 30 days deleted.
+- The home server reads every car listing on Otomoto, OLX, Autoplac, Gratka, Sprzedajemy and AutoScout24 (euro prices converted at 4.25) nonstop (one page every few seconds, price bands up to your highest tab price or 100k zł) into the `cars` table. Listings not seen for 5 days are hidden, after 30 days deleted.
 - The page works like a browser: open as many tabs as you want, each tab is a filter (models, price, year, mileage, fuel, gearbox, region, site, words to skip) and shows matching cars from the database instantly.
 - Photos load when you tap a car. "Ask Claude" gives a verdict for that tab (price vs market, weak points, photo check, a Polish message to the seller). A tab can also let Claude check new matches by itself and push BUY cars to the phone.
 - Setup: run **supabase/auto.sql** once in the Supabase SQL Editor, then open `https://oxbong.github.io/Okazje/auto/` and log in with the Okazje account.
