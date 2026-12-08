@@ -42,6 +42,7 @@
     if (f.powerMax) qb = qb.lte("power_hp", f.powerMax);
     if (f.ccMin) qb = qb.gte("engine_cc", f.ccMin);
     if (f.ccMax) qb = qb.lte("engine_cc", f.ccMax);
+    if (f.l100Max) qb = qb.lte("l100", f.l100Max);
     if (f.bodies && f.bodies.length) qb = qb.in("body", f.bodies);
     if (f.days) qb = qb.gte("first_seen", new Date(Date.now() - f.days * 864e5).toISOString());
     if (f.fuels && f.fuels.length) qb = qb.in("fuel", f.fuels);
@@ -65,6 +66,7 @@
     if (f.powerMin || f.powerMax) p.push("power " + (f.powerMin || 0) + "-" + (f.powerMax || "any") + " hp");
     if (f.ccMin || f.ccMax) p.push("engine " + (f.ccMin || 0) + "-" + (f.ccMax || "any") + " cm3");
     if (f.bodies && f.bodies.length) p.push("body: " + f.bodies.join("/"));
+    if (f.l100Max) p.push("fuel use at most " + f.l100Max + " l/100 km");
     if (f.fuels && f.fuels.length) p.push("fuel: " + f.fuels.join("/"));
     if (f.gearbox && f.gearbox !== "any") p.push("gearbox: " + f.gearbox);
     if (f.conds && f.conds.length) p.push("condition: " + f.conds.join(" or "));
@@ -74,5 +76,12 @@
     if (want) p.push("buyer's notes: " + want);
     return p.join("; ") || "any car";
   }
-  window.AutoQuery = { apply: apply, describe: describe, REGIONS: REGIONS, ABROAD: ABROAD, ABROAD_SRC: ABROAD_SRC, countryOf: countryOf, landed: landed, IMPORT_DEFAULT: IMPORT_DEFAULT };
+  // Fuel use per 100 km to show: l100 comes from the database (the listing's figure, or an estimate); electric cars get an estimate in kWh
+  function fuelUse(c) {
+    if (c.fuel === "electric") { var k = Math.round((14 + 0.02 * (c.power_hp || 150)) * (/suv|minivan|pickup/.test(c.body || "") ? 1.1 : 1)); return { n: k, unit: "kWh", text: "~" + k + " kWh/100 km", est: true }; }
+    if (c.l100 == null) return null;
+    var listed = c.l100_listed != null, v = +c.l100, f1 = function (x) { return x.toFixed(1).replace(".", ","); };
+    return { n: v, unit: c.fuel === "lpg" ? "lpg" : "l", text: (listed ? "" : "~") + f1(v) + " l/100 km" + (c.fuel === "lpg" ? " (≈" + f1(v * 1.2) + " l of LPG)" : ""), est: !listed };
+  }
+  window.AutoQuery = { fuelUse: fuelUse, apply: apply, describe: describe, REGIONS: REGIONS, ABROAD: ABROAD, ABROAD_SRC: ABROAD_SRC, countryOf: countryOf, landed: landed, IMPORT_DEFAULT: IMPORT_DEFAULT };
 })();

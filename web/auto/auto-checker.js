@@ -225,8 +225,29 @@
     return { cond: cond, flags: flags };
   }
 
+  // ---- fuel use the listing states (site specs, or the seller's description), l/100 km ----
+  function fuelUse(c) {
+    if (c.fuel === "electric" || /elektr|electric/.test(norm(c.fuel))) return null;
+    var sp = c.specs || {}, comb = null, vals = [];
+    function nums(t) { var out = []; String(t).replace(/(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:l\b|litr\w*)?\s*(?:\/|na)?\s*(?:100\s*km)?/g, function (m, n) { var v = parseFloat(n.replace(",", ".")); if (v >= 2.5 && v <= 25) out.push(v); }); return out; }
+    Object.keys(sp).forEach(function (k) {
+      var key = norm(k); if (!/spalani|zuzycie paliwa|fuel consumption|consumption|verbrauch/.test(key) || /co2|emisj|kwh|prad/.test(key)) return;
+      var v = nums(sp[k]); if (!v.length) return;
+      if (/miesz|komb|combined|sredni/.test(key + " " + norm(sp[k]))) comb = v[0]; else vals.push(v[0]);
+    });
+    if (comb == null && !vals.length) {
+      var d = norm(c.descr || c.desc || "");
+      var add = function (m, a, b) { var x = parseFloat(a.replace(",", ".")), y = b ? parseFloat(b.replace(",", ".")) : x; vals.push(y > x && y - x < 5 ? (x + y) / 2 : x); };   // "7-8 l" = 7.5
+      d.replace(/(\d{1,2}(?:[.,]\d)?)\s*(?:-\s*(\d{1,2}(?:[.,]\d)?)\s*)?(?:l|litr\w*)\s*(?:\/|na)\s*100\s*km/g, add);
+      if (!vals.length) d.replace(/\b(?:spala\w*|pali|spalanie\w*|zuzycie paliwa|zuzywa)\b\D{0,30}?(\d{1,2}(?:[.,]\d)?)\s*(?:-\s*(\d{1,2}(?:[.,]\d)?)\s*)?(?:l\b|litr)/g, add);
+      vals = vals.filter(function (v) { return v >= 2.5 && v <= 25; });
+    }
+    var v = comb != null ? comb : vals.length ? vals.reduce(function (a, b) { return a + b; }, 0) / vals.length : null;
+    return v == null ? null : Math.round(v * 10) / 10;
+  }
+
   // The page (desktop app) uses the same readers to open a listing itself; everything below runs only on the server
-  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect };
+  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect, fuelUse: fuelUse };
   if (!B || B.platform !== "server") return;
 
   // ---- one car -> one row in "cars" ----
@@ -238,17 +259,20 @@
       city: c.city || null, region: regionName(c.region), url: c.url, image: c.image || null, last_seen: nowIso() };
     if (c.specs) r.specs = c.specs;
     var ins = inspect(c); r.cond = ins.cond; r.flags = ins.flags;
+    r.l100_listed = fuelUse({ fuel: r.fuel, specs: c.specs, desc: c.desc });
     return r;
   }
-  var noPriceCols = false, RANK = { new: 1, used: 1, repaired: 2, damaged: 3 };
+  var OLD_COLS = ["key,price,price_was,price_at,cond,flags,l100_listed", "key,price,price_was,price_at,cond,flags", "key,price"], oldCols = 0, noPriceCols = false, RANK = { new: 1, used: 1, repaired: 2, damaged: 3 };
   async function save(cars) {
     var byKey = {};   // a page can list the same car twice (promoted + normal): one row per car
     cars.forEach(function (c) { if (c && c.price && c.url && c.title) byKey[c.id] = c; });
     var rows = Object.keys(byKey).map(function (k) { return row(byKey[k]); });
     if (!rows.length) return 0;
     var keys = rows.map(function (r) { return r.key; });
-    var old = noPriceCols ? { error: true } : await sb.from("cars").select("key,price,price_was,price_at,cond,flags").in("key", keys);
-    if (old.error) { noPriceCols = true; old = await sb.from("cars").select("key,price").in("key", keys); }
+    var old;   // older databases miss newer columns: fall back step by step
+    for (;;) { old = await sb.from("cars").select(OLD_COLS[oldCols]).in("key", keys); if (!old.error || !/column|does not exist/.test(old.error.message || "") || oldCols >= OLD_COLS.length - 1) break; oldCols++; }
+    noPriceCols = oldCols >= 2;
+    if (oldCols >= 1) rows.forEach(function (r) { delete r.l100_listed; });
     var known = {}; (old.data || []).forEach(function (x) { known[x.key] = x; });
     // price changes: keep the previous price so the page can show "was 32 000 zł" (every row carries the columns, so none get blanked)
     if (!noPriceCols) rows.forEach(function (r) {
@@ -262,10 +286,11 @@
       if (r.cond === "used" || (RANK[o.cond] || 0) > (RANK[r.cond] || 0)) r.cond = o.cond;
       if (o.flags && o.flags.length) r.flags = o.flags.concat((r.flags || []).filter(function (f) { return o.flags.indexOf(f) < 0; }));
     });
+    rows.forEach(function (r) { var o = known[r.key]; if ("l100_listed" in r && r.l100_listed == null && o && o.l100_listed != null) r.l100_listed = o.l100_listed; });
     var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     if (up.error && /cond|flags|price_was|price_at|column/.test(up.error.message || "")) {   // newer columns not added yet (supabase/auto.sql): save without them
-      rows.forEach(function (r) { delete r.cond; delete r.flags; delete r.price_was; delete r.price_at; });
-      noPriceCols = true;
+      rows.forEach(function (r) { delete r.cond; delete r.flags; delete r.price_was; delete r.price_at; delete r.l100_listed; });
+      noPriceCols = true; oldCols = OLD_COLS.length - 1;
       up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     }
     must(up);
@@ -519,7 +544,11 @@
     car.descr = d.desc || car.descr || "";
     car.specs = Object.assign({}, car.specs || {}, d.specs);
     var ins = inspect(car); car.cond = ins.cond; car.flags = ins.flags;
-    var u = await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs, cond: car.cond, flags: car.flags }).eq("key", car.key);
+    var lu = fuelUse(car); if (lu != null) car.l100_listed = lu;
+    var full = { photos: car.photos, descr: car.descr, specs: car.specs, cond: car.cond, flags: car.flags };
+    if (lu != null) full.l100_listed = lu;
+    var u = await sb.from("cars").update(full).eq("key", car.key);
+    if (u.error && lu != null) { delete full.l100_listed; u = await sb.from("cars").update(full).eq("key", car.key); }
     if (u.error) await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs }).eq("key", car.key);
     return car;
   }
