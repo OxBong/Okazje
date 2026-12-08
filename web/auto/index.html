@@ -172,8 +172,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .btn.ghost { background: transparent; color: var(--muted); }
 .btn.pick.on { background: var(--warn-soft); color: var(--warn); }
 #selN { background: var(--accent); color: #fff; border-radius: 999px; padding: 0 7px; margin-left: 4px; font-size: 12px; }
-.setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
-@media (max-width: 420px) { .setgrid { grid-template-columns: minmax(0,1fr); } }
+.setgrid { columns: 3 320px; column-gap: 16px; }   /* cards stack in columns, no gaps under short cards */
+.setgrid > .sheet { break-inside: avoid; margin: 0 0 16px; width: 100%; }
+.setgrid > .sheet[hidden] { display: none; }
 .sheet h3 { font-size: 17px; }
 .setgrid .sheet { grid-template-columns: minmax(0,1fr); align-content: start; }
 .setgrid .f, .setgrid .f.s6 { grid-column: auto; }
