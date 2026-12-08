@@ -160,6 +160,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .cmp td.top img, .cmp .noimg { width: 100%; aspect-ratio: 4/3; max-height: 190px; object-fit: cover; border-radius: 10px; display: grid; place-items: center; background: var(--soft); color: var(--muted); cursor: pointer; }
 .cmp td.top b { display: block; margin: 8px 0; cursor: pointer; } .cmp td.top .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .cmp td.best { color: var(--good); font-weight: 700; } .cmp td.empty { padding: 30px; color: var(--muted); }
+.fuelu { font-size: 13px; color: var(--ink); } .fuelu > span { color: var(--muted); font-size: 12px; } .fuelu .hint { margin-top: 2px; }
 .landed { font-size: 13px; color: var(--ink); background: var(--accent-soft); border-radius: 10px; padding: 6px 10px; } .landed span { color: var(--muted); }
 .tag.c-abroad { color: var(--ink); }
 .mk { display: grid; gap: 4px; } .mk span { color: var(--muted); font-size: 13px; } .mk.good b { color: var(--good); } .mk.bad b { color: var(--bad); }
@@ -241,6 +242,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <label class="f"><span class="lab">Power to (HP)</span><input id="fHpMax" type="number" inputmode="numeric"></label>
       <label class="f"><span class="lab">Engine from (cm³)</span><input id="fCcMin" type="number" inputmode="numeric" placeholder="1000"></label>
       <label class="f"><span class="lab">Engine to (cm³)</span><input id="fCcMax" type="number" inputmode="numeric" placeholder="2000"></label>
+      <label class="f s6"><span class="lab">Fuel use up to (l/100 km, real-world estimate)</span><input id="fL100" type="text" inputmode="decimal" placeholder="e.g. 7 or 6,5"></label>
       <label class="f"><span class="lab">Listed</span><select id="fDays"><option value="0">Any time</option><option value="1">Last 24 h</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option></select></label>
       <label class="f"><span class="lab">Gearbox</span><select id="fGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
       <div class="f s6"><span class="lab">Condition (none = any)</span><div class="checks" id="fCond">
@@ -263,7 +265,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   </aside>
   <section class="res">
     <div class="bar"><div class="resbar"><span class="checked" id="count"></span><button class="btn small" id="refresh" title="Load the newest data">↻ Refresh</button></div>
-      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option><option value="drop">Price just dropped</option></select></div>
+      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option><option value="drop">Price just dropped</option><option value="fuel">Lowest fuel use</option></select></div>
     <div class="grid" id="grid"></div>
     <button class="btn more" id="more" hidden>Show more</button>
   </section>
@@ -376,7 +378,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var f = t.f;
     if (!f.picked && f.q && !f.qText) { f.qText = f.q; f.picked = []; }
     picked = (f.picked || []).slice(); drawPicked();
-    $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fDays").value = String(f.days || 0);
+    $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fL100").value = f.l100Max || ""; $("fDays").value = String(f.days || 0);
     $("fBody").querySelectorAll("input").forEach(function (i) { i.checked = (f.bodies || []).indexOf(i.value) >= 0; });
     $("fName").value = t.name || ""; $("fQ").value = f.qText || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
     $("fYearFrom").value = f.yearFrom || ""; $("fYearTo").value = f.yearTo || ""; $("fKm").value = f.kmMax || ""; $("fGear").value = f.gearbox || "any";
@@ -393,7 +395,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var t = cur;
     t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
     var qText = $("fQ").value.trim();
-    t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"),
+    t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"), l100Max: (function (v) { return v > 0 ? v : null; })(parseFloat(String($("fL100").value).replace(",", "."))),
       days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
       conds: [].map.call($("fCond").querySelectorAll("input:checked"), function (i) { return i.value; }),
@@ -428,19 +430,22 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 
   // ---- results from the car database ----
   var seq = 0;
-  var LIST_COLS = "key,src,title,price,year,mileage,fuel,gearbox,engine,engine_cc,power,power_hp,body,city,region,url,image,photos,first_seen,cond,flags", oldDb = false;
+  var LIST_COLS = "key,src,title,price,year,mileage,fuel,gearbox,engine,engine_cc,power,power_hp,body,city,region,url,image,photos,first_seen,cond,flags", oldDb = false, noFuel = false;
   var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
   function search(reset) {
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
-    var q = Q.apply(sb.from("cars").select(LIST_COLS + (oldDb ? "" : ",price_was,price_at"), { count: reset ? "exact" : undefined }), cur.f);
-    if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
+    var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
+    var q = Q.apply(sb.from("cars").select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed"), { count: reset ? "exact" : undefined }), f);
+    if (so === "fuel" && !noFuel) q = q.order("l100", { nullsFirst: false });
+    else if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
     else q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
     if (reset) $("count").textContent = "Searching…";
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
       if (my !== seq) return;
       if (r.error && !oldDb && /price_was|price_at/.test(r.error.message || "")) { oldDb = true; return search(reset); }   // columns not added yet
+      if (r.error && !noFuel && /l100/.test(r.error.message || "")) { noFuel = true; toast("Fuel use needs a database update: run supabase/auto.sql once in Supabase"); return search(reset); }
       if (r.error) { $("grid").innerHTML = '<div class="empty">Can’t read the car database: ' + esc(r.error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; $("count").textContent = ""; return; }
       // The same car can be listed twice (dealer reposts, or on two sites): show it once, preferring the copy with a photo
       r.data = r.data.filter(function (c) { return !hidden[c.key]; });
@@ -479,7 +484,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         c.image = d.photos[0]; c.photos = d.photos;
         var up = { image: c.image, photos: d.photos }; if (d.desc) up.descr = c.descr = d.desc; if (Object.keys(d.specs || {}).length) up.specs = c.specs = d.specs;
         var ins = P.inspect(c); up.cond = c.cond = ins.cond; up.flags = c.flags = ins.flags;
-        sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } });
+        var lu = P.fuelUse ? P.fuelUse(c) : null; if (lu != null) up.l100_listed = c.l100_listed = c.l100 = lu;
+        sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; delete up.l100_listed; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } });
         if (!fits(c)) { cars = cars.filter(function (x) { return x.key !== c.key; }); var gone2 = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (gone2) gone2.remove(); return; }
         var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"] .gal');
         if (el) el.innerHTML = '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">';
@@ -500,6 +506,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (!c.price_was || !c.price || c.price_was === c.price) return "";
     var d = c.price_was - c.price;
     return '<span class="tag ' + (d > 0 ? "c-new" : "c-repaired") + '" title="Was ' + zl(c.price_was) + ', changed ' + ago(c.price_at) + '">' + (d > 0 ? "↓ " : "↑ ") + zl(Math.abs(d)) + '</span>';
+  }
+  function fuelLine(c, long) {
+    var u = Q.fuelUse(c); if (!u) return "";
+    return '<div class="fuelu">⛽ <b>' + esc(u.text) + '</b> <span>' + (u.unit === "kWh" ? "electric, estimate" : u.est ? "estimate" : "from the listing") + '</span>' +
+      (long ? '<div class="hint">' + (u.unit === "kWh" ? "Electricity use estimated from power and body." : u.est ? "Estimated from engine size, power, fuel, body and year (real-world driving, not the catalogue figure). The listing didn\u2019t give one." : "Figure written in the listing or the site\u2019s specs. Sellers and catalogue figures are often a bit optimistic.") + '</div>' : "") + '</div>';
   }
   function landedLine(c) { var L = Q.landed(c, impCfg); return L ? '<div class="landed">≈ <b>' + zl(L.total) + '</b> registered in Poland <span>(akcyza, transport, fees)</span></div>' : ""; }
   function landedHtml(c) {
@@ -560,7 +571,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<span class="src">' + esc(c.src) + '</span>' + (redFlags(c).length ? '<span class="flag" title="' + esc(redFlags(c).join("\n")) + '">🚩 ' + redFlags(c).length + '</span>' : "") + '<span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
       '<div class="body"><h3 data-act="open">' + esc(c.title) + '</h3>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + dropTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + landedLine(c) + vb +
+      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + dropTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + fuelLine(c) + landedLine(c) + vb +
       (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
       '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' + pickBtn(c) + '<button class="btn small ghost" data-act="hide" title="Not interested: hide this car">Hide</button></div></div></article>';
@@ -598,7 +609,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var busy = dc.loading ? '<span class="loading">Loading all photos and details from ' + esc(c.src) + '…</span>' : "";
     $("detSide").innerHTML = '<section class="sheet" data-key="' + esc(c.key) + '"><span class="tag" style="justify-self:start">' + esc(c.src) + '</span><h2>' + esc(c.title) + '</h2>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (c.price_was && c.price_was !== c.price ? '<div class="hint">Price changed ' + ago(c.price_at) + ': was ' + zl(c.price_was) + '</div>' : "") + landedLine(c) +
+      (c.price_was && c.price_was !== c.price ? '<div class="hint">Price changed ' + ago(c.price_at) + ': was ' + zl(c.price_was) + '</div>' : "") + landedLine(c) + fuelLine(c, true) +
       (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
       (!fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
@@ -629,7 +640,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
           if (d.specs && Object.keys(d.specs).length) up.specs = d.specs;
         }
         dc.loading = false;
-        if (Object.keys(up).length) { Object.assign(dc, up); var ins = P.inspect(dc); up.cond = dc.cond = c.cond = ins.cond; up.flags = dc.flags = c.flags = ins.flags; if (up.photos) c.photos = up.photos; sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } }); }
+        if (Object.keys(up).length) { Object.assign(dc, up); var ins = P.inspect(dc); up.cond = dc.cond = c.cond = ins.cond; up.flags = dc.flags = c.flags = ins.flags; if (up.photos) c.photos = up.photos; var lu = P.fuelUse ? P.fuelUse(dc) : null; if (lu != null) up.l100_listed = dc.l100_listed = dc.l100 = c.l100_listed = c.l100 = lu; sb.from("cars").update(up).eq("key", c.key).then(function (u) { if (u.error) { delete up.cond; delete up.flags; delete up.l100_listed; sb.from("cars").update(up).eq("key", c.key).then(function () {}); } }); }
         else toast("Couldn\u2019t read the listing" + (res && res.status ? " (" + res.status + ")" : ""));
         drawDet();
       });
@@ -754,7 +765,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function snap(r) {
     var v = verdicts[cur.id + r.key];
     return { key: r.key, src: r.src, title: r.title, url: r.url, price: r.price, year: r.year, mileage: r.mileage, fuel: r.fuel, gearbox: r.gearbox,
-      engine: r.engine, engine_cc: r.engine_cc, power: r.power, power_hp: r.power_hp, body: r.body, cond: r.cond, flags: r.flags || [], city: r.city, region: r.region,
+      engine: r.engine, engine_cc: r.engine_cc, power: r.power, power_hp: r.power_hp, body: r.body, cond: r.cond, flags: r.flags || [], city: r.city, region: r.region, l100: r.l100, l100_listed: r.l100_listed,
       image: r.image || (r.photos && r.photos[0]) || null, photos: (r.photos || []).slice(0, 4), specs: r.specs || null, descr: String(r.descr || "").slice(0, 1500),
       first_seen: r.first_seen, verdict: v ? v.verdict : null, at: new Date().toISOString() };
   }
@@ -772,6 +783,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     ["Year", function (c) { return c.year || ""; }, "year", -1],
     ["Mileage", function (c) { return c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : ""; }, "mileage", 1],
     ["Fuel", function (c) { return FUEL[c.fuel] || ""; }],
+    ["Fuel use", function (c) { var u = Q.fuelUse(c); return u ? u.text + (u.est ? " (est.)" : "") : ""; }, "l100", 1],
     ["Gearbox", function (c) { return c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : ""; }],
     ["Engine", function (c) { return c.engine || (c.engine_cc ? c.engine_cc + " cm³" : ""); }],
     ["Power", function (c) { return c.power || (c.power_hp ? c.power_hp + " HP" : ""); }, "power_hp", -1],
@@ -842,7 +854,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var COLS = [["Photo", 20], ["Car", 34], ["Link", 12], ["Site", 12], ["Price (zł)", 12], ["Year", 7], ["Mileage (km)", 12], ["Fuel", 11], ["Gearbox", 11], ["Engine (cm³)", 11], ["Power (HP)", 10], ["Body", 11],
         ["Condition", 11], ["Red flags", 34], ["Where", 16], ["Claude", 40], ["PCC-3 tax 2%", 12], ["Registration", 12], ["Insurance OC/AC per year (fill in)", 16], ["Inspection + first repairs (edit)", 16],
         ["Akcyza (import)", 12], ["Transport to PL (edit)", 13], ["Import fees (edit)", 12],
-        ["Fuel use l/100 km (fill in)", 13], ["Fuel per year", 12], ["Total first year", 14], ["Price per 1000 km left*", 14], ["Notes", 30]];
+        ["Fuel use per 100 km (estimate, edit; electric = kWh)", 15], ["Fuel per year", 12], ["Total first year", 14], ["Price per 1000 km left*", 14], ["Notes", 30]];
       ws.columns = COLS.map(function (c) { return { header: c[0], width: c[1] }; });
       var hr = ws.getRow(1); hr.font = { bold: true, color: { argb: "FFFFFFFF" } }; hr.alignment = { wrapText: true, vertical: "middle" }; hr.height = 36;
       hr.eachCell(function (cell) { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2F80FF" } }; });
@@ -854,7 +866,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
           c.engine_cc || null, c.power_hp || null, c.body || "", COND[c.cond] || "Used", (c.flags || []).join("; "),
           L ? FLAG[L.country] + " " + Q.ABROAD[L.country] + (c.city ? ", " + c.city : "") : [c.city, c.region].filter(Boolean).join(", "), (v && v.verdict) || c.verdict || "",
           L ? 0 : { formula: "E" + n + "*2%" }, { formula: "Settings!$B$7" }, null, { formula: "ROUND(E" + n + "*5%,-2)" },
-          L ? { formula: "ROUND(E" + n + "*" + (L.rate * 100) + "%,0)" } : 0, L ? L.transport : 0, L ? { formula: "Settings!$B$8" } : 0, null,
+          L ? { formula: "ROUND(E" + n + "*" + (L.rate * 100) + "%,0)" } : 0, L ? L.transport : 0, L ? { formula: "Settings!$B$8" } : 0, (function (u) { return u ? (u.unit === "lpg" ? Math.round(u.n * 12) / 10 : u.n) : null; })(Q.fuelUse(c)),
           { formula: 'IF(X' + n + '="","",ROUND(Settings!$B$2*X' + n + '/100*' + fr + ',0))' },
           { formula: "E" + n + "+Q" + n + "+R" + n + "+N(S" + n + ")+T" + n + "+U" + n + "+V" + n + "+W" + n + "+N(Y" + n + ")" },
           { formula: 'IF(G' + n + '="","",ROUND(E' + n + '/MAX(1,(300000-G' + n + ')/1000),1))' }, ""]);

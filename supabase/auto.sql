@@ -18,6 +18,23 @@ alter table cars add column if not exists cond text;      -- added 2026-12-08: n
 alter table cars add column if not exists flags jsonb;    -- red flags (text list)
 alter table cars add column if not exists price_was int;  -- added 2026-12-08: previous price when it changed
 alter table cars add column if not exists price_at timestamptz;
+-- added 2026-12-08: fuel use per 100 km. l100_listed = what the listing says; l100 = that, or an estimate from engine, power, body and year
+-- (real-world figures, not the catalogue ones; LPG cars in petrol litres; electric = 0 fuel)
+alter table cars add column if not exists l100_listed real;
+alter table cars add column if not exists l100 real generated always as (
+  case
+    when l100_listed is not null then l100_listed
+    when fuel = 'electric' then 0
+    when engine_cc is null and power_hp is null then null
+    else round(greatest(3, least(25,
+      (case when fuel = 'diesel'
+         then 3.2 + 1.3 * coalesce(engine_cc / 1000.0, power_hp / 70.0) + 0.006 * (coalesce(power_hp, engine_cc * 0.06) - 60 * coalesce(engine_cc / 1000.0, power_hp / 70.0))
+         else 3.9 + 2.1 * coalesce(engine_cc / 1000.0, power_hp / 85.0) + 0.01 * (coalesce(power_hp, engine_cc * 0.07) - 70 * coalesce(engine_cc / 1000.0, power_hp / 85.0)) end)
+      * (case when fuel = 'hybrid' then 0.62 else 1 end)
+      * (case when body in ('suv', 'minivan', 'pickup') then 1.1 else 1 end)
+      * (case when year < 2005 then 1.08 else 1 end)))::numeric, 1)::real
+  end) stored;
+create index if not exists cars_l100 on cars (user_id, l100);
 create index if not exists cars_src on cars (user_id, src);
 create index if not exists cars_drop on cars (user_id, price_at desc);
 create index if not exists cars_seen on cars (user_id, last_seen);
