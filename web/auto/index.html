@@ -625,7 +625,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   // ---- AI verdicts: the home server (account that runs it) or this computer's own AI (Claude / ChatGPT / Gemini) ----
   var hasServer = false, aiI = null, AI_NAME = { server: "Claude", claude: "Claude", anthropic: "Claude", openai: "ChatGPT", gemini: "Gemini" };
   function localAI() { return !!(aiI && AI_NAME[aiI.provider] && aiI.provider !== "server" && window.checkerauto && window.checkerauto.aiVerdict); }
-  function aiName() { return AI_NAME[localAI() ? aiI.provider : "server"]; }
+  function aiName() { return localAI() ? AI_NAME[aiI.provider] : hasServer ? "Claude" : "AI"; }
   function loadAI() {
     var A = window.checkerauto;
     return (A && A.aiInfo ? A.aiInfo() : Promise.resolve(null)).then(function (i) { aiI = i; }).catch(function () { aiI = null; });
@@ -843,7 +843,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     return Promise.all([DB.getSetting("autoCrawl"), DB.getSetting("autoCrawlCfg")]).then(function (r) {
       crawl = r[0]; var s = $("sync");
       s.className = "sync" + (crawl && Date.now() - new Date(crawl.at) < 20 * 60e3 ? " ok" : "");
-      s.querySelector("span").textContent = crawl ? (crawl.total || 0).toLocaleString("pl-PL") + " cars in database · updated " + ago(crawl.at) : "Waiting for the home server";
+      s.querySelector("span").textContent = crawl ? (crawl.total || 0).toLocaleString("pl-PL") + " cars in database · updated " + ago(crawl.at) : CARS === "cars_shared" ? "Shared car list, updated nonstop" : "Waiting for the home server";
+      $("checkBtn").hidden = CARS === "cars_shared";
       var src = (crawl && crawl.src) || {};
       $("srcs").innerHTML = Object.keys(src).map(function (k) { var x = src[k]; return '<div><span>' + esc(k) + '</span><span class="' + (x.error && (!x.ok || x.failed > x.ok) ? "bad" : "ok") + '">' + (x.error && (!x.ok || x.failed > x.ok) ? esc(x.error) : x.read.toLocaleString("pl-PL") + " read, " + x.added.toLocaleString("pl-PL") + " added") + '</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
       if (crawl && crawl.vday === new Date().toISOString().slice(0, 10)) $("clInfo").textContent = "Verdicts today: " + crawl.vn + ". Claude runs on your home server with your Claude account.";
@@ -1066,7 +1067,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");
     if (innerWidth <= 860) $("filtBox").open = false;
     DB.getSetting("autoCrawl").catch(function () { return null; }).then(function (st) {
-      hasServer = !!st; CARS = hasServer ? "cars" : "cars_shared";
+      hasServer = !!st; CARS = hasServer ? "cars" : "cars_shared"; status();
       return loadAI();
     }).then(function () { setTimeout(autoLocal, 60e3); return DB.getSetting("autoTabs"); }).then(function (t) {
       tabs = Array.isArray(t) && t.length ? t : [newTab()];
