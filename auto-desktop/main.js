@@ -124,9 +124,11 @@ async function checkUpdate(manual) {
     fs.writeFileSync(f, Buffer.from(await d.arrayBuffer()));
     if (process.platform === "darwin") {
       const bundle = path.resolve(process.execPath, "../../.."), mnt = path.join(os.tmpdir(), "checkerauto-mnt");
-      const sh = `sleep 2; hdiutil attach -nobrowse -quiet -mountpoint "${mnt}" "${f}" && rm -rf "${bundle}.old" && mv "${bundle}" "${bundle}.old" && ` +
-        `ditto "${mnt}/CheckerAuto.app" "${bundle}" && rm -rf "${bundle}.old"; [ -d "${bundle}" ] || mv "${bundle}.old" "${bundle}"; ` +
-        `hdiutil detach -quiet "${mnt}"; xattr -cr "${bundle}"; open "${bundle}"`;
+      // copy the new app next to the old one first, then swap in one quick step, so a half-copied app is never in place
+      const nw = bundle.replace(/\.app$/, "") + ".new.app";
+      const sh = `sleep 2; rm -rf "${nw}" "${bundle}.old"; hdiutil attach -nobrowse -quiet -mountpoint "${mnt}" "${f}" && ditto "${mnt}/CheckerAuto.app" "${nw}" && ` +
+        `[ -f "${nw}/Contents/Info.plist" ] && mv "${bundle}" "${bundle}.old" && mv "${nw}" "${bundle}" && rm -rf "${bundle}.old"; ` +
+        `[ -d "${bundle}" ] || mv "${bundle}.old" "${bundle}"; rm -rf "${nw}"; hdiutil detach -quiet "${mnt}"; xattr -cr "${bundle}"; open "${bundle}"`;
       spawn("/bin/bash", ["-c", sh], { detached: true, stdio: "ignore" }).unref();
     } else spawn(f, ["/S", "--force-run"], { detached: true, stdio: "ignore" }).unref();
     setTimeout(() => { quitting = true; app.quit(); }, 1500);
