@@ -154,6 +154,27 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .sheet h3 { font-size: 17px; }
 .setgrid .sheet { grid-template-columns: minmax(0,1fr); align-content: start; }
 .setgrid .f, .setgrid .f.s6 { grid-column: auto; }
+.det { position: fixed; inset: 0; z-index: 45; background: var(--bg); overflow-y: auto; }
+.det-top { position: sticky; top: 0; z-index: 2; background: rgba(5,8,13,.9); backdrop-filter: blur(14px); padding: 10px 16px; }
+.det-top > div { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.det-in { max-width: 1180px; margin: 0 auto; padding: 8px 16px 56px; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { .det-in { grid-template-columns: minmax(0,1fr); } }
+.big { aspect-ratio: 4 / 3; background: var(--soft); border-radius: var(--r); overflow: hidden; display: grid; place-items: center; position: relative; }
+.big img { width: 100%; height: 100%; object-fit: cover; cursor: zoom-in; }
+.big .nav { position: absolute; top: 50%; transform: translateY(-50%); border: 0; background: rgba(0,0,0,.55); color: #fff; width: 40px; height: 40px; border-radius: 50%; font-size: 20px; cursor: pointer; }
+.big .nav.l { left: 10px; } .big .nav.r { right: 10px; }
+.big .cnt { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.65); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
+.thumbs { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; scrollbar-width: none; }
+.thumbs img { width: 84px; height: 63px; object-fit: cover; border-radius: 10px; cursor: pointer; opacity: .6; flex: none; }
+.thumbs img.on { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
+.det h2 { font-size: 24px; font-weight: 800; line-height: 1.2; }
+.det .pr b { font-size: 32px; }
+.specs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0; font-size: 14px; }
+.specs div { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.specs div:nth-child(odd) { color: var(--muted); padding-right: 10px; }
+.descr { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: #cdd6e3; }
+.loading { color: var(--muted); font-size: 13px; }
+.car h3, .car .gal img { cursor: pointer; }
 .err.vb { color: var(--bad); }
 </style></head>
 <body>
@@ -246,6 +267,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   </div>
 </div></div>
 
+<div class="det" id="det" hidden>
+  <div class="det-top"><div><button class="btn small" id="detBack">‹ Back</button><a class="btn small primary" id="detOpen" target="_blank" rel="noopener">Open on site</a></div></div>
+  <div class="det-in">
+    <div><div class="big" id="detBig"></div><div class="thumbs" id="detThumbs"></div>
+      <section class="sheet"><h3>Description</h3><div class="descr" id="detDesc"></div></section></div>
+    <div class="res" id="detSide"></div>
+  </div>
+</div>
 <div class="lb" id="lb" hidden><img id="lbImg" alt=""><button class="c" id="lbC" aria-label="Close">×</button><button class="pv" id="lbP" aria-label="Previous">‹</button><button class="nx" id="lbN" aria-label="Next">›</button><div class="n" id="lbNo"></div></div>
 
 <script src="../vendor/supabase.js"></script>
@@ -347,9 +376,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       : pending[cur.id + c.key] ? '<div class="verdict wait">Claude is looking at the photos… (about a minute)</div>'
       : '<button class="btn small vbtn" data-act="ask">Ask Claude for a verdict</button>';
     return '<article class="car" data-key="' + esc(c.key) + '">' +
-      '<div class="galwrap"><div class="gal">' + (c.image ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="photos" alt="">' : '<span class="none">No photo</span>') + '</div>' +
-      '<span class="src">' + esc(c.src) + '</span><span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for photos") + '</span></div>' +
-      '<div class="body"><h3>' + esc(c.title) + '</h3>' +
+      '<div class="galwrap"><div class="gal">' + (c.image ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">' : '<span class="none">No photo</span>') + '</div>' +
+      '<span class="src">' + esc(c.src) + '</span><span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
+      '<div class="body"><h3 data-act="open">' + esc(c.title) + '</h3>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
       (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + vb +
       (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
@@ -367,10 +396,71 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }, 3000);
   }
   var lbWait = null;
+  // ---- full details of one car, inside the app ----
+  var dc = null, dI = 0, dPoll = null;
+  function verdictHtml(c) {
+    var v = verdicts[cur.id + c.key], k = v ? kind(v.verdict) : "wait";
+    var ask = v && v.analysis ? v.analysis.split(/Ask the seller:\s*/i) : [""];
+    return (v ? (k === "wait" ? '<div class="err vb">' + esc(v.verdict.replace(/^ERROR\s*/, "")) + '</div><button class="btn small" data-act="ask">Ask Claude again</button>'
+        : '<div class="verdict ' + k + '"><span class="p">' + k.toUpperCase() + '</span>' + esc(v.verdict.replace(/^(BUY|MAYBE|SKIP)\s*[:\-–]?\s*/, "")) + '</div>')
+      : pending[cur.id + c.key] ? '<div class="verdict wait">Claude is looking at the photos… (about a minute)</div>'
+      : '<button class="btn small vbtn" data-act="ask">Ask Claude for a verdict</button>') +
+      (ask[0].trim() ? '<details open><summary>Claude\u2019s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
+      (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "");
+  }
+  function drawDet() {
+    var c = dc, ph = (c.photos && c.photos.length ? c.photos : c.image ? [c.image] : []);
+    dI = Math.min(dI, Math.max(0, ph.length - 1));
+    $("detBig").innerHTML = ph.length ? '<img referrerpolicy="no-referrer" src="' + esc(ph[dI]) + '" alt="">' + (ph.length > 1 ? '<button class="nav l" data-d="-1">‹</button><button class="nav r" data-d="1">›</button><span class="cnt">' + (dI + 1) + ' / ' + ph.length + '</span>' : "") : '<span class="loading">No photos</span>';
+    $("detThumbs").innerHTML = ph.length > 1 ? ph.map(function (u, i) { return '<img referrerpolicy="no-referrer" loading="lazy" src="' + esc(u) + '" data-i="' + i + '"' + (i === dI ? ' class="on"' : "") + '>'; }).join("") : "";
+    var tags = [c.year, c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : null, FUEL[c.fuel], c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : null, c.engine, c.power, c.body].filter(Boolean);
+    var sp = c.specs || {}, keys = Object.keys(sp);
+    var busy = dc.loading ? '<span class="loading">Loading all photos and details from ' + esc(c.src) + '…</span>' : "";
+    $("detSide").innerHTML = '<section class="sheet" data-key="' + esc(c.key) + '"><span class="tag" style="justify-self:start">' + esc(c.src) + '</span><h2>' + esc(c.title) + '</h2>' +
+      '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
+      (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+      '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '</section>' +
+      '<section class="sheet" data-key="' + esc(c.key) + '"><h3>Claude</h3>' + verdictHtml(c) + '</section>' +
+      '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "The site didn\u2019t list more details.") + '</span>') + '</section>';
+    $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description.");
+    $("detOpen").href = c.url; $("detOpen").textContent = "Open on " + c.src;
+  }
+  function openCar(c) {
+    dc = Object.assign({}, c); dI = 0; $("det").hidden = false; $("det").scrollTop = 0; drawDet();
+    clearInterval(dPoll);
+    sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r) {
+      if (r.data) dc = Object.assign(dc, r.data);
+      if (dc.descr && dc.photos && dc.photos.length && dc.specs) return drawDet();
+      dc.loading = true; drawDet();
+      sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: "details" }).then(function () {});
+      var n = 0; dPoll = setInterval(function () {
+        sb.from("cars").select("*").eq("key", c.key).maybeSingle().then(function (r2) {
+          if (!dc || dc.key !== c.key) return clearInterval(dPoll);
+          if (r2.data && (r2.data.descr || (r2.data.photos && r2.data.photos.length))) { Object.assign(dc, r2.data); dc.loading = false; clearInterval(dPoll); c.photos = dc.photos; drawDet(); }
+          else if (++n > 20) { dc.loading = false; clearInterval(dPoll); drawDet(); toast("Couldn\u2019t load the details, the home server may be off"); }
+        });
+      }, 3000);
+    });
+  }
+  $("detBack").onclick = function () { $("det").hidden = true; dc = null; clearInterval(dPoll); draw(); };
+  $("detBig").onclick = function (e) {
+    var ph = dc.photos && dc.photos.length ? dc.photos : [dc.image];
+    if (e.target.dataset.d) { dI = (dI + +e.target.dataset.d + ph.length) % ph.length; return drawDet(); }
+    if (e.target.tagName === "IMG") openLb(ph, dI);
+  };
+  $("detThumbs").onclick = function (e) { if (e.target.dataset.i) { dI = +e.target.dataset.i; drawDet(); } };
+  $("detSide").onclick = function (e) {
+    var el = e.target.closest("[data-act]"); if (!el || !dc) return;
+    if (el.dataset.act === "ask") { delete verdicts[cur.id + dc.key]; pending[cur.id + dc.key] = 1; drawDet(); job("verdict", dc); }
+    if (el.dataset.act === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
+  };
+  document.addEventListener("keydown", function (e) { if (!$("det").hidden && $("lb").hidden && e.key === "Escape") $("detBack").onclick(); });
+
   $("grid").onclick = function (e) {
     var el = e.target.closest("[data-act]"); if (!el) return;
     var art = el.closest(".car"), c = cars.find(function (x) { return x.key === art.dataset.key; }); if (!c) return;
     var a = el.dataset.act;
+    if (a === "open") return openCar(c);
     if (a === "photos") {
       if (c.photos && c.photos.length) return openLb(c.photos, 0);
       openLb([c.image], 0); lbWait = c.key; $("lbNo").textContent = "Loading all photos…";
@@ -450,7 +540,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     });
     status(); setInterval(status, 60e3);
     sb.channel("verdicts").on("postgres_changes", { event: "*", schema: "public", table: "car_verdicts" }, function (p) {
-      var v = p.new; if (v && v.tab === cur.id) { verdicts[cur.id + v.key] = v; delete pending[cur.id + v.key]; draw(); }
+      var v = p.new; if (v && v.tab === cur.id) { verdicts[cur.id + v.key] = v; delete pending[cur.id + v.key]; draw(); if (dc && dc.key === v.key) drawDet(); }
     }).subscribe();
   }
   $("lForm").onsubmit = function (e) {

@@ -6,11 +6,12 @@ create table if not exists cars (
   key text not null,                    -- site:listing id
   src text not null, title text not null, make text, model text,
   price int, year int, mileage int, fuel text, gearbox text, body text, engine text, power text,
-  city text, region text, url text not null, image text, photos jsonb, descr text,
+  city text, region text, url text not null, image text, photos jsonb, descr text, specs jsonb,
   first_seen timestamptz not null default now(),
   last_seen timestamptz not null default now(),
   primary key (user_id, key)
 );
+alter table cars add column if not exists specs jsonb;   -- added 2026-12-08 (full details of a car)
 create index if not exists cars_seen on cars (user_id, last_seen);
 create index if not exists cars_first on cars (user_id, first_seen desc);
 create index if not exists cars_price on cars (user_id, price);
