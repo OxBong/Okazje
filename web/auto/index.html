@@ -414,6 +414,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (t !== cur) open(t);
   };
   function open(t) {
+    if (t.sort) { $("sort").value = t.sort; delete t.sort; saveTabs(); }   // a compare tab starts cheapest first
     cur = t; localStorage.autoTab = t.id; drawTabs();
     var f = t.f;
     if (!f.picked && f.q && !f.qText) { f.qText = f.q; f.picked = []; }
@@ -862,7 +863,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var mk = $("mkCheck"), y = +mk.dataset.y || null, t = newTab();
       t.f = { q: mk.dataset.q, qText: mk.dataset.q, picked: [], yearFrom: y ? y - 1 : null, yearTo: y ? y + 1 : null, market: "all" };
       t.name = mk.dataset.q + (y ? " " + (y - 1) + "–" + (y + 1) : "");
-      tabs.push(t); saveTabs(); $("detBack").onclick(); $("sort").value = "price"; open(t);
+      t.sort = "price"; tabs.push(t); saveTabs(); drawTabs(); toast("Added a tab: " + t.name + ". You stay here.");
     }
   };
   document.addEventListener("keydown", function (e) { if (!$("det").hidden && $("lb").hidden && e.key === "Escape") $("detBack").onclick(); });
