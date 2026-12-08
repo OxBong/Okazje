@@ -81,3 +81,11 @@ drop view if exists cars_shared;
 create view cars_shared as select * from cars where user_id = (select owner from car_feed limit 1);
 revoke all on cars_shared from anon, authenticated;
 grant select on cars_shared to authenticated;
+-- Numbers for the shared feed (other accounts can't read the owner's crawl status): cars per site + last update
+create or replace function car_feed_stats() returns json language sql stable security definer set search_path = public as $$
+  select json_build_object('total', coalesce(sum(n), 0), 'at', max(at), 'src', coalesce(json_object_agg(src, n), '{}'::json))
+  from (select src, count(*) n, max(last_seen) at from cars
+        where user_id = (select owner from car_feed limit 1) and last_seen > now() - interval '5 days' group by src) s;
+$$;
+revoke all on function car_feed_stats() from public, anon;
+grant execute on function car_feed_stats() to authenticated;

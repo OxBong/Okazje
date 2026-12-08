@@ -37,14 +37,18 @@
   }
   function bodyCode(b) {
     var t = norm(b); if (!t) return null;
-    if (/kombi|combi|estate|wagon|touring|variant|avant|sportstourer/.test(t)) return "kombi";
-    if (/suv|terenow|crossover|off.?road|4x4/.test(t)) return "suv";
+    if (/kombi|combi|estate|wagon|touring|variant|avant|sportstourer|shooting/.test(t)) return "kombi";
+    if (/crossover/.test(t)) return "crossover";
+    if (/suv|terenow|off.?road|4x4/.test(t)) return "suv";
     if (/cabrio|kabriolet|convertible|roadster|spider/.test(t)) return "cabrio";
     if (/coupe/.test(t)) return "coupe";
-    if (/minivan|mpv|van|bus/.test(t)) return "minivan";
     if (/pick.?up/.test(t)) return "pickup";
+    if (/minivan|mpv/.test(t)) return "minivan";
+    if (/\bvan\b|bus|dostawcz|furgon/.test(t)) return "van";
+    if (/liftback|fastback|sportback/.test(t)) return "liftback";
     if (/sedan|limuzyn|saloon/.test(t)) return "sedan";
-    if (/hatch|kompakt|compact|city|miejsk|small|mini/.test(t)) return "hatchback";
+    if (/miejsk|city|small|\bmal[ey]\b|\bmini\b/.test(t)) return "city";
+    if (/hatch|kompakt|compact/.test(t)) return "hatchback";
     return null;
   }
   function gearCode(g) { var t = norm(g); return /autom/.test(t) ? "automatic" : /manual/.test(t) ? "manual" : null; }
