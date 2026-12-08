@@ -121,6 +121,34 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .lb .c { right: 14px; } .lb .pv { left: 14px; top: 50%; } .lb .nx { right: 14px; top: 50%; }
 .lb .n { position: fixed; bottom: 16px; left: 0; right: 0; text-align: center; color: #ccc; font-size: 13px; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 600; z-index: 70; }
+
+.tabs { position: sticky; top: 58px; z-index: 4; background: var(--bg); border-bottom: 1px solid var(--line); }
+.tabs-in { max-width: 1180px; margin: 0 auto; padding: 6px 16px 0; display: flex; align-items: end; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.tabs-in::-webkit-scrollbar { display: none; }
+.tab { display: flex; align-items: center; gap: 6px; max-width: 220px; min-width: 110px; padding: 9px 8px 9px 14px; border-radius: 12px 12px 0 0; background: transparent; color: var(--muted); cursor: pointer; border: 0; font-size: 14px; font-weight: 600; flex: none; }
+.tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: left; }
+.tab b { font-weight: 600; font-size: 11px; background: var(--accent); color: #fff; border-radius: 999px; padding: 0 6px; }
+.tab i { font-style: normal; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; }
+.tab i:hover { background: var(--line); color: var(--ink); }
+.tab:hover { background: var(--surface); }
+.tab.on { background: var(--surface); color: var(--ink); box-shadow: inset 0 2px 0 var(--accent); }
+.newtab { border: 0; background: transparent; color: var(--muted); font-size: 22px; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; flex: none; margin-bottom: 2px; }
+.newtab:hover { background: var(--surface); color: var(--ink); }
+.page { max-width: 1180px; margin: 0 auto; padding: 16px 16px 56px; display: grid; grid-template-columns: 300px minmax(0,1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .page { grid-template-columns: minmax(0,1fr); } }
+.filt { position: sticky; top: 118px; max-height: calc(100vh - 130px); overflow-y: auto; }
+@media (max-width: 860px) { .filt { position: static; max-height: none; } }
+.filt .form { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+.filt .f { grid-column: span 1; } .filt .f.s6 { grid-column: span 2; }
+.toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.toggle input { width: auto; accent-color: var(--accent); transform: scale(1.2); }
+.res { display: grid; gap: 14px; min-width: 0; }
+.more { justify-self: center; }
+.vbtn { justify-content: flex-start; }
+.fsum { font-size: 15px; color: var(--ink); margin-bottom: 10px; }
+.filt details[open] .fsum { margin-bottom: 12px; }
+.filt .checks label { padding: 5px 10px; font-size: 13px; }
+.err.vb { color: var(--bad); }
 </style></head>
 <body>
 <svg width="0" height="0" style="position:absolute"><symbol id="car" viewBox="0 0 24 24"><path fill="#fff" d="M5 11l1.6-4.3A2 2 0 0 1 8.5 5.4h7a2 2 0 0 1 1.9 1.3L19 11h.5a1.5 1.5 0 0 1 1.5 1.5V17a1 1 0 0 1-1 1h-1.1a2.5 2.5 0 0 1-4.8 0H9.9a2.5 2.5 0 0 1-4.8 0H4a1 1 0 0 1-1-1v-4.5A1.5 1.5 0 0 1 4.5 11H5zm2.1 0h9.8l-1.2-3.4a.5.5 0 0 0-.5-.3H8.8a.5.5 0 0 0-.5.3L7.1 11zM7.5 16.6a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zm9 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z"/></symbol></svg>
@@ -140,56 +168,51 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <header class="top"><div class="top-in">
   <div class="brand"><span class="logo"><svg><use href="#car"/></svg></span>
     <div><h1>CheckerAuto</h1><div class="sync" id="sync"><i></i><span>Loading…</span></div></div></div>
-  <div class="topbtns">
-    <button class="btn pill small" id="checkBtn">Check now</button>
-    <button class="btn pill small primary" id="setBtn">What I want</button>
-  </div>
+  <div class="topbtns"><button class="btn pill small" id="setBtn">Sources</button></div>
 </div></header>
+<nav class="tabs"><div class="tabs-in" id="tabs"></div></nav>
 
-<main class="wrap">
-  <div class="summary" id="summary"></div>
-  <div class="bar">
-    <div class="chips" id="chips"></div>
-    <select id="sort" aria-label="Sort">
-      <option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option>
-    </select>
-  </div>
-  <div class="grid" id="grid"></div>
-</main>
+<div class="page">
+  <aside class="sheet filt"><details id="filtBox" open><summary class="fsum">Filters</summary>
+    <div class="form">
+      <label class="f s6"><span class="lab">Tab name</span><input id="fName" placeholder="New search"></label>
+      <label class="f s6"><span class="lab">Make / model (comma = or)</span><input id="fQ" placeholder="toyota yaris, honda jazz"></label>
+      <label class="f"><span class="lab">Price from</span><input id="fMin" type="number" inputmode="numeric" placeholder="zł"></label>
+      <label class="f"><span class="lab">Price to</span><input id="fMax" type="number" inputmode="numeric" placeholder="zł"></label>
+      <label class="f"><span class="lab">Year from</span><input id="fYearFrom" type="number" inputmode="numeric"></label>
+      <label class="f"><span class="lab">Year to</span><input id="fYearTo" type="number" inputmode="numeric"></label>
+      <label class="f"><span class="lab">Max mileage</span><input id="fKm" type="number" inputmode="numeric" placeholder="km"></label>
+      <label class="f"><span class="lab">Gearbox</span><select id="fGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
+      <div class="f s6"><span class="lab">Fuel (none = any)</span><div class="checks" id="fFuel">
+        <label><input type="checkbox" value="petrol">Petrol</label><label><input type="checkbox" value="lpg">Petrol + LPG</label><label><input type="checkbox" value="diesel">Diesel</label><label><input type="checkbox" value="hybrid">Hybrid</label><label><input type="checkbox" value="electric">Electric</label>
+      </div></div>
+      <div class="f s6"><span class="lab">Region (none = all Poland)</span><div class="checks" id="fRegion"></div></div>
+      <div class="f s6"><span class="lab">Sites (none = all)</span><div class="checks" id="fSrc"><label><input type="checkbox" value="Otomoto">Otomoto</label><label><input type="checkbox" value="OLX">OLX</label></div></div>
+      <label class="f s6"><span class="lab">Skip titles with</span><input id="fAvoid" placeholder="anglik, uszkodzony, na części"></label>
+      <label class="f s6"><span class="lab">Notes for Claude</span><textarea id="fWant" placeholder="First car, cheap to insure, reliable engine"></textarea></label>
+      <label class="f s6 toggle">Claude checks new matches<input type="checkbox" id="fAuto"></label>
+      <label class="f s6 toggle">Phone alert on BUY<input type="checkbox" id="fNotify"></label>
+    </div></details>
+  </aside>
+  <section class="res">
+    <div class="bar"><span class="checked" id="count"></span>
+      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option></select></div>
+    <div class="grid" id="grid"></div>
+    <button class="btn more" id="more" hidden>Show more</button>
+  </section>
+</div>
 </div>
 
 <div class="setp" id="setp" hidden><div class="setp-in">
-  <div class="setp-top"><h2>What I want</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
+  <div class="setp-top"><h2>Sources</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
   <div class="sheet">
-    <h3>The car</h3>
-    <div class="form">
-      <label class="f s6"><span class="lab">Makes and models (comma separated; empty = any car)</span><input id="pModels" placeholder="Toyota Yaris, Honda Jazz, Skoda Fabia"></label>
-      <label class="f s2"><span class="lab">Budget from (zł)</span><input id="pMin" type="number" inputmode="numeric" placeholder="0"></label>
-      <label class="f s2"><span class="lab">Budget to (zł)</span><input id="pMax" type="number" inputmode="numeric" placeholder="30000"></label>
-      <label class="f s2"><span class="lab">Year from</span><input id="pYear" type="number" inputmode="numeric" placeholder="2012"></label>
-      <label class="f s2"><span class="lab">Max mileage (km)</span><input id="pKm" type="number" inputmode="numeric" placeholder="180000"></label>
-      <label class="f s2"><span class="lab">Gearbox</span><select id="pGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
-      <label class="f s2"><span class="lab">Distance from Gdynia</span><select id="pDist"><option value="0">All of Poland</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="150">150 km</option><option value="200">200 km</option><option value="300">300 km</option></select></label>
-      <div class="f s6"><span class="lab">Fuel (none ticked = any)</span><div class="checks" id="pFuel">
-        <label><input type="checkbox" value="petrol">Petrol</label><label><input type="checkbox" value="lpg">Petrol + LPG</label><label><input type="checkbox" value="diesel">Diesel</label><label><input type="checkbox" value="hybrid">Hybrid</label><label><input type="checkbox" value="electric">Electric</label>
-      </div></div>
-      <label class="f s6"><span class="lab">Body type</span><input id="pBody" placeholder="hatchback or kombi"></label>
-      <label class="f s6"><span class="lab">Skip listings with these words</span><input id="pAvoid" placeholder="anglik, uszkodzony, na części, bez dokumentów"></label>
-      <label class="f s6"><span class="lab">Anything else Claude should know</span><textarea id="pWant" placeholder="First car, cheap to run and insure, reliable engine, I'm 1.83 m tall"></textarea></label>
-    </div>
-  </div>
-  <div class="sheet">
-    <h3>Where to look</h3>
-    <div class="checks" id="pSites">
-      <label><input type="checkbox" value="otomoto" checked>Otomoto</label><label><input type="checkbox" value="olx" checked>OLX</label><label><input type="checkbox" value="web" checked>Daily Claude web search (Autoplac, Gratka, Sprzedajemy, AutoScout24, dealers…)</label>
-    </div>
-    <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="pLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
-    <div class="hint">Paste a search results link from any site. CheckerAuto tries to read the cars from it; the status below says if it works.</div>
+    <h3>Car database</h3>
+    <div class="hint">Your home server reads every car listing on Otomoto and OLX, one page every few seconds, and keeps them here. The first full pass takes about a day. Photos load only when you open them.</div>
     <div class="srcs" id="srcs"></div>
-    <div class="acts"><button class="btn small" id="sweepBtn">Run the web search now</button></div>
+    <label class="f s6"><span class="lab">Only keep cars up to (zł)</span><input id="cMax" type="number" inputmode="numeric" placeholder="100000 or your highest tab price"></label>
+    <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="cLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
+    <div class="acts"><button class="btn primary" id="cSave">Save</button></div>
   </div>
-  <div class="acts"><button class="btn primary" id="pSave">Save</button><span class="err" id="pErr"></span></div>
-  <div class="hint">Checks run on your home server every 15–25 min. Phone alerts go to your Okazje ntfy topic (BUY and “worth a look” cars only).</div>
   <div class="acts"><button class="btn small" id="logout">Log out</button><a class="btn small" href="../">Open Okazje</a></div>
 </div></div>
 
@@ -198,133 +221,172 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <script src="../vendor/supabase.js"></script>
 <script src="../config.js"></script>
 <script src="../db.js"></script>
+<script src="query.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var sb = DB.sb, cars = [], status = null, profile = null, filter = "all";
+  var sb = DB.sb, Q = AutoQuery, tabs = [], cur = null, cars = [], verdicts = {}, pending = {}, page = 0, PAGE = 48, crawl = null;
+  var FUEL = { petrol: "Petrol", lpg: "Petrol + LPG", diesel: "Diesel", hybrid: "Hybrid", electric: "Electric", other: "Other fuel" };
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function zl(n) { return Math.round(n).toLocaleString("pl-PL") + " zł"; }
   function ago(t) { var m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; }
-  function kind(c) { var v = c.verdict || ""; return /^BUY/.test(v) ? "buy" : /^MAYBE/.test(v) ? "maybe" : /^SKIP/.test(v) ? "skip" : "wait"; }
   function toast(t) { var d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2200); }
+  function uid() { return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+  function newTab() { return { id: uid(), name: "", f: {}, want: "", auto: false, notify: false, created: new Date().toISOString() }; }
 
-  function load() {
-    return Promise.all([
-      sb.from("car_hits").select("id,data,created_at").order("created_at", { ascending: false }).limit(300),
-      DB.getSetting("autoStatus"), DB.getSetting("autoProfile")
-    ]).then(function (r) {
-      if (r[0].error) { $("grid").innerHTML = '<div class="empty">Can’t read cars: ' + esc(r[0].error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; return; }
-      cars = r[0].data.map(function (x) { return Object.assign({ hitId: x.id, time: x.created_at }, x.data); });
-      status = r[1]; profile = r[2];
-      render();
+  // ---- tabs ----
+  var saveT = null;
+  function saveTabs() { clearTimeout(saveT); saveT = setTimeout(function () { DB.setSetting("autoTabs", tabs).catch(function (e) { toast("Couldn't save: " + e.message); }); }, 700); }
+  function tabTitle(t) { return t.name || (t.f.q ? t.f.q : t.f.max ? "Up to " + zl(t.f.max) : "New search"); }
+  function drawTabs() {
+    $("tabs").innerHTML = tabs.map(function (t) {
+      return '<button class="tab' + (t === cur ? " on" : "") + '" data-id="' + t.id + '"><span>' + esc(tabTitle(t)) + '</span>' + (t.auto ? "<b>AI</b>" : "") + (tabs.length > 1 ? '<i data-x="1" aria-label="Close tab">×</i>' : "") + '</button>';
+    }).join("") + '<button class="newtab" id="plus" aria-label="New tab">+</button>';
+  }
+  $("tabs").onclick = function (e) {
+    if (e.target.id === "plus") { var t = newTab(); tabs.push(t); saveTabs(); open(t); $("fQ").focus(); return; }
+    var b = e.target.closest(".tab"); if (!b) return;
+    var t = tabs.find(function (x) { return x.id === b.dataset.id; });
+    if (e.target.dataset.x) {
+      var i = tabs.indexOf(t); tabs.splice(i, 1); saveTabs();
+      if (t === cur) open(tabs[Math.max(0, i - 1)]); else drawTabs();
+      return;
+    }
+    open(t);
+  };
+  function open(t) {
+    cur = t; localStorage.autoTab = t.id; drawTabs();
+    var f = t.f;
+    $("fName").value = t.name || ""; $("fQ").value = f.q || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
+    $("fYearFrom").value = f.yearFrom || ""; $("fYearTo").value = f.yearTo || ""; $("fKm").value = f.kmMax || ""; $("fGear").value = f.gearbox || "any";
+    $("fAvoid").value = f.avoid || ""; $("fWant").value = t.want || ""; $("fAuto").checked = !!t.auto; $("fNotify").checked = !!t.notify;
+    $("fFuel").querySelectorAll("input").forEach(function (i) { i.checked = (f.fuels || []).indexOf(i.value) >= 0; });
+    $("fSrc").querySelectorAll("input").forEach(function (i) { i.checked = (f.src || []).indexOf(i.value) >= 0; });
+    $("fRegion").querySelectorAll("input").forEach(function (i) { i.checked = (f.regions || []).indexOf(i.value) >= 0; });
+    search(true);
+  }
+  function n(id) { var v = parseInt($(id).value, 10); return v > 0 ? v : null; }
+  function readForm() {
+    var t = cur;
+    t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
+    t.f = { q: $("fQ").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
+      fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
+      src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }),
+      regions: [].map.call($("fRegion").querySelectorAll("input:checked"), function (i) { return i.value; }), avoid: $("fAvoid").value.trim() };
+    drawTabs(); saveTabs();
+  }
+  var searchT = null;
+  document.querySelector(".filt").addEventListener("input", function () { readForm(); clearTimeout(searchT); searchT = setTimeout(function () { search(true); }, 450); });
+  $("sort").onchange = function () { search(true); };
+
+  // ---- results from the car database ----
+  var seq = 0;
+  function search(reset) {
+    if (reset) { page = 0; cars = []; }
+    var my = ++seq, so = $("sort").value;
+    var q = Q.apply(sb.from("cars").select("key,src,title,price,year,mileage,fuel,gearbox,engine,power,city,region,url,image,photos,first_seen", { count: reset ? "exact" : undefined }), cur.f);
+    q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
+    if (reset) $("count").textContent = "Searching…";
+    q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
+      if (my !== seq) return;
+      if (r.error) { $("grid").innerHTML = '<div class="empty">Can’t read the car database: ' + esc(r.error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; $("count").textContent = ""; return; }
+      cars = cars.concat(r.data);
+      if (reset && r.count != null) $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
+      $("more").hidden = r.data.length < PAGE;
+      loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
     });
   }
-  function render() {
-    var s = $("sync");
-    s.className = "sync" + (status && Date.now() - new Date(status.at) < 45 * 60e3 ? " ok" : "");
-    s.querySelector("span").textContent = status ? "Checked " + ago(status.at) + " by " + status.by : profile ? "Waiting for the first check" : "Set what you want to start";
-    var live = cars.filter(function (c) { return !c.dismissed; });
-    var buy = live.filter(function (c) { return kind(c) === "buy"; });
-    var today = live.filter(function (c) { return Date.now() - new Date(c.time) < 864e5; });
-    var prices = live.map(function (c) { return c.price; }).filter(Boolean).sort(function (a, b) { return a - b; });
-    $("summary").innerHTML =
-      '<div class="stat hot"><span class="k">Claude says BUY</span><span class="v">' + buy.length + '</span><span class="s">' + (buy[0] ? esc(buy[0].title) : "none yet") + '</span></div>' +
-      '<div class="stat"><span class="k">New today</span><span class="v">' + today.length + '</span><span class="s">' + live.length + ' cars in total</span></div>' +
-      '<div class="stat"><span class="k">Cheapest</span><span class="v">' + (prices[0] ? zl(prices[0]) : "–") + '</span><span class="s">median ' + (prices.length ? zl(prices[Math.floor(prices.length / 2)]) : "–") + '</span></div>' +
-      '<div class="stat"><span class="k">Sites</span><span class="v">' + (status ? Object.keys(status.sources || {}).length + (status.sweep && status.sweep.at ? 1 : 0) : 0) + '</span><span class="s">' + esc(status ? Object.keys(status.sources || {}).join(", ") : "") + '</span></div>';
-    var chips = [["all", "All"], ["buy", "BUY"], ["maybe", "MAYBE"], ["skip", "SKIP"], ["saved", "★ Saved"], ["hidden", "Hidden"]];
-    $("chips").innerHTML = chips.map(function (c) { return '<button data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + '</button>'; }).join("");
-    var list = cars.filter(function (c) {
-      if (filter === "hidden") return c.dismissed;
-      if (c.dismissed) return false;
-      if (filter === "saved") return c.saved;
-      return filter === "all" || kind(c) === filter;
+  $("more").onclick = function () { page++; search(false); };
+  function loadVerdicts(keys) {
+    if (!keys.length) return Promise.resolve();
+    return sb.from("car_verdicts").select("key,verdict,analysis").eq("tab", cur.id).in("key", keys).then(function (r) {
+      (r.data || []).forEach(function (v) { verdicts[cur.id + v.key] = v; delete pending[cur.id + v.key]; });
     });
-    var so = $("sort").value;
-    list.sort(function (a, b) {
-      if (so === "price") return a.price - b.price;
-      if (so === "year") return (b.year || 0) - (a.year || 0);
-      if (so === "km") return (a.mileage || 9e9) - (b.mileage || 9e9);
-      return new Date(b.time) - new Date(a.time);
-    });
-    $("grid").innerHTML = list.length ? list.map(card).join("") : '<div class="empty">' + (profile ? "No cars here yet. New matches show up after the next check." : "Tap <b>What I want</b> to set your budget and models.") + '</div>';
+  }
+  function kind(v) { return /^BUY/.test(v) ? "buy" : /^MAYBE/.test(v) ? "maybe" : /^SKIP/.test(v) ? "skip" : "wait"; }
+  function draw() {
+    $("grid").innerHTML = cars.length ? cars.map(card).join("") : '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>';
   }
   function card(c) {
-    var ph = (c.photos && c.photos.length ? c.photos : c.image ? [c.image] : []);
-    var k = kind(c), v = c.verdict || "";
-    var ask = (c.analysis || "").split(/Ask the seller:\s*/i);
-    var tags = [c.year, c.mileage ? Math.round(c.mileage).toLocaleString("pl-PL") + " km" : null, c.fuel, c.gearbox, c.engine, c.power, c.city].filter(Boolean);
-    return '<article class="car' + (c.dismissed ? " dim" : "") + '" data-id="' + c.hitId + '">' +
-      '<div class="galwrap"><div class="gal">' + (ph.length ? ph.map(function (u, i) { return '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(u) + '" data-i="' + i + '" alt="Photo ' + (i + 1) + '">'; }).join("") : '<span class="none">No photos yet</span>') + '</div>' +
-      '<span class="src">' + esc(c.src) + '</span>' + (ph.length > 1 ? '<span class="cnt">' + ph.length + ' photos</span>' : "") +
-      '<button class="star' + (c.saved ? " on" : "") + '" data-act="save" aria-label="Save">★</button></div>' +
+    var v = verdicts[cur.id + c.key], k = v ? kind(v.verdict) : "wait";
+    var tags = [c.year, c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : null, FUEL[c.fuel], c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : null, c.engine, c.power, c.city].filter(Boolean);
+    var ask = v && v.analysis ? v.analysis.split(/Ask the seller:\s*/i) : [""];
+    var nPh = (c.photos || []).length;
+    var vb = v ? (k === "wait" ? '<div class="err vb">' + esc(v.verdict.replace(/^ERROR\s*/, "")) + '</div><button class="btn small" data-act="ask">Ask Claude again</button>'
+        : '<div class="verdict ' + k + '"><span class="p">' + k.toUpperCase() + '</span>' + esc(v.verdict.replace(/^(BUY|MAYBE|SKIP)\s*[:\-–]?\s*/, "")) + '</div>')
+      : pending[cur.id + c.key] ? '<div class="verdict wait">Claude is looking at the photos… (about a minute)</div>'
+      : '<button class="btn small vbtn" data-act="ask">Ask Claude for a verdict</button>';
+    return '<article class="car" data-key="' + esc(c.key) + '">' +
+      '<div class="galwrap"><div class="gal">' + (c.image ? '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="photos" alt="">' : '<span class="none">No photo</span>') + '</div>' +
+      '<span class="src">' + esc(c.src) + '</span><span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for photos") + '</span></div>' +
       '<div class="body"><h3>' + esc(c.title) + '</h3>' +
-      '<div class="pr"><b>' + zl(c.price) + '</b><span>' + ago(c.time) + '</span></div>' +
-      (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
-      '<div class="verdict ' + k + '">' + (k === "wait" ? "Claude’s verdict is on the way…" : '<span class="p">' + k.toUpperCase() + '</span>' + esc(v.replace(/^(BUY|MAYBE|SKIP)\s*[:\-–]?\s*/, ""))) + '</div>' +
+      '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
+      (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + vb +
       (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
-      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' +
-      '<button class="btn small" data-act="hide">' + (c.dismissed ? "Unhide" : "Hide") + '</button></div></div></article>';
+      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a></div></div></article>';
   }
-  function update(c) { var d = Object.assign({}, c); delete d.hitId; delete d.time; return sb.from("car_hits").update({ data: d }).eq("id", c.hitId); }
-
-  $("chips").onclick = function (e) { var b = e.target.closest("button"); if (b) { filter = b.dataset.f; render(); } };
-  $("sort").onchange = render;
+  function job(kind, c) { return sb.from("car_jobs").insert({ user_id: DB.uid, key: c.key, tab: cur.id, kind: kind }); }
+  function refreshCar(c, tries) {   // wait for the server to add the photos
+    setTimeout(function () {
+      sb.from("cars").select("photos").eq("key", c.key).maybeSingle().then(function (r) {
+        if (r.data && r.data.photos && r.data.photos.length) { c.photos = r.data.photos; draw(); if (lbWait === c.key) openLb(c.photos, 0); }
+        else if (tries > 0) refreshCar(c, tries - 1);
+        else if (lbWait === c.key) { lbWait = null; toast("Couldn’t load the photos, open the listing instead"); }
+      });
+    }, 3000);
+  }
+  var lbWait = null;
   $("grid").onclick = function (e) {
-    var el = e.target.closest("[data-act],img[data-i]"); if (!el) return;
-    var art = el.closest(".car"), c = cars.find(function (x) { return String(x.hitId) === art.dataset.id; });
-    if (!c) return;
-    if (el.tagName === "IMG") return openLb(c.photos && c.photos.length ? c.photos : [c.image], +el.dataset.i);
+    var el = e.target.closest("[data-act]"); if (!el) return;
+    var art = el.closest(".car"), c = cars.find(function (x) { return x.key === art.dataset.key; }); if (!c) return;
     var a = el.dataset.act;
-    if (a === "save") { c.saved = !c.saved; update(c); render(); }
-    if (a === "hide") { c.dismissed = !c.dismissed; update(c); render(); }
+    if (a === "photos") {
+      if (c.photos && c.photos.length) return openLb(c.photos, 0);
+      openLb([c.image], 0); lbWait = c.key; $("lbNo").textContent = "Loading all photos…";
+      job("photos", c).then(function () { refreshCar(c, 15); });
+    }
+    if (a === "ask") { delete verdicts[cur.id + c.key]; pending[cur.id + c.key] = 1; draw(); job("verdict", c).then(function (r) { if (r.error) toast(r.error.message); }); }
     if (a === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
   };
-  // lightbox
+  // ---- photo viewer ----
   var lbList = [], lbI = 0;
-  function openLb(list, i) { lbList = list; lbI = i; showLb(); $("lb").hidden = false; }
+  function openLb(list, i) { lbList = list.filter(Boolean); lbI = i; if (!lbList.length) return; showLb(); $("lb").hidden = false; }
   function showLb() { $("lbImg").src = lbList[lbI]; $("lbNo").textContent = (lbI + 1) + " / " + lbList.length; }
-  $("lbC").onclick = function () { $("lb").hidden = true; };
+  $("lbImg").referrerPolicy = "no-referrer";
+  $("lbC").onclick = function () { $("lb").hidden = true; lbWait = null; };
   $("lbP").onclick = function () { lbI = (lbI - 1 + lbList.length) % lbList.length; showLb(); };
   $("lbN").onclick = function () { lbI = (lbI + 1) % lbList.length; showLb(); };
   document.addEventListener("keydown", function (e) { if ($("lb").hidden) return; if (e.key === "Escape") $("lbC").onclick(); if (e.key === "ArrowLeft") $("lbP").onclick(); if (e.key === "ArrowRight") $("lbN").onclick(); });
 
-  // settings
-  function openSet() {
-    var P = profile || {};
-    $("pModels").value = P.models || ""; $("pMin").value = P.min || ""; $("pMax").value = P.max || ""; $("pYear").value = P.yearFrom || ""; $("pKm").value = P.mileageMax || "";
-    $("pGear").value = P.gearbox || "any"; $("pDist").value = String(P.km || 0); $("pBody").value = P.body || ""; $("pAvoid").value = P.avoid != null ? P.avoid : "anglik, uszkodzony, na części, bez dokumentów";
-    $("pWant").value = P.want || ""; $("pLinks").value = P.links || "";
-    $("pFuel").querySelectorAll("input").forEach(function (i) { i.checked = (P.fuels || []).indexOf(i.value) >= 0; });
-    $("pSites").querySelectorAll("input").forEach(function (i) { i.checked = (P.sites || {})[i.value] !== false; });
-    var src = status && status.sources || {};
-    $("srcs").innerHTML = Object.keys(src).map(function (k) { var s = src[k]; return '<div><span>' + esc(k) + '</span><span class="' + (s.fail && !s.ok ? "bad" : "ok") + '">' + (s.fail && !s.ok ? esc(s.error || "failed") : (s.seen || 0) + " listings read" + (s.note ? " · " + esc(s.note) : "")) + '</span></div>'; }).join("") +
-      (status && status.sweep ? '<div><span>Claude web search</span><span>' + (status.sweep.busy ? "running…" : (status.sweep.error ? '<span class="bad">' + esc(status.sweep.error) + '</span>' : status.sweep.found + " new, " + ago(status.sweep.at))) + '</span></div>' : "");
-    $("setp").hidden = false;
+  // ---- database status + sources ----
+  function status() {
+    return Promise.all([DB.getSetting("autoCrawl"), DB.getSetting("autoCrawlCfg")]).then(function (r) {
+      crawl = r[0]; var s = $("sync");
+      s.className = "sync" + (crawl && Date.now() - new Date(crawl.at) < 20 * 60e3 ? " ok" : "");
+      s.querySelector("span").textContent = crawl ? (crawl.total || 0).toLocaleString("pl-PL") + " cars in database · updated " + ago(crawl.at) : "Waiting for the home server";
+      var src = (crawl && crawl.src) || {};
+      $("srcs").innerHTML = Object.keys(src).map(function (k) { var x = src[k]; return '<div><span>' + esc(k) + '</span><span class="' + (x.error && (!x.ok || x.failed > x.ok) ? "bad" : "ok") + '">' + (x.error && (!x.ok || x.failed > x.ok) ? esc(x.error) : x.read.toLocaleString("pl-PL") + " read, " + x.added.toLocaleString("pl-PL") + " added") + '</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
+      var cfg = r[1] || {}; if (document.activeElement !== $("cMax")) $("cMax").value = cfg.maxPrice || ""; if (document.activeElement !== $("cLinks")) $("cLinks").value = cfg.links || "";
+    }).catch(function () {});
   }
-  function n(id) { var v = parseInt($(id).value, 10); return v > 0 ? v : null; }
-  $("setBtn").onclick = openSet;
+  $("setBtn").onclick = function () { status(); $("setp").hidden = false; };
   $("setClose").onclick = function () { $("setp").hidden = true; };
-  $("pSave").onclick = function () {
-    var sites = {}; $("pSites").querySelectorAll("input").forEach(function (i) { sites[i.value] = i.checked; });
-    var P = { models: $("pModels").value.trim(), min: n("pMin"), max: n("pMax"), yearFrom: n("pYear"), mileageMax: n("pKm"), gearbox: $("pGear").value, km: +$("pDist").value,
-      fuels: [].map.call($("pFuel").querySelectorAll("input:checked"), function (i) { return i.value; }), body: $("pBody").value.trim(), avoid: $("pAvoid").value.trim(),
-      want: $("pWant").value.trim(), links: $("pLinks").value.trim(), sites: sites, updated: new Date().toISOString() };
-    if (!P.max && !P.models) { $("pErr").textContent = "Set at least a budget or a model."; return; }
-    DB.setSetting("autoProfile", P).then(function () { profile = P; $("pErr").textContent = ""; $("setp").hidden = true; render(); return DB.setSetting("autoCheckNow", new Date().toISOString()); })
-      .then(function () { toast("Saved, checking now"); }).catch(function (e) { $("pErr").textContent = e.message || "Couldn't save"; });
-  };
-  $("sweepBtn").onclick = function () { DB.setSetting("autoSweepNow", new Date().toISOString()).then(function () { DB.setSetting("autoCheckNow", new Date().toISOString()); toast("Web search starts within a minute (takes ~15 min)"); }); };
-  $("checkBtn").onclick = function () { DB.setSetting("autoCheckNow", new Date().toISOString()).then(function () { toast("Checking now…"); }); };
+  $("cSave").onclick = function () { DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim() }).then(function () { toast("Saved"); $("setp").hidden = true; }); };
   $("logout").onclick = function () { DB.logout().then(function () { location.reload(); }); };
 
   function start() {
     $("login").hidden = true; $("app").hidden = false;
-    load();
-    var t = null;
-    sb.channel("cars").on("postgres_changes", { event: "*", schema: "public", table: "car_hits" }, function () { clearTimeout(t); t = setTimeout(load, 800); }).subscribe();
-    setInterval(load, 60e3);
+    $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");
+    if (innerWidth <= 860) $("filtBox").open = false;
+    DB.getSetting("autoTabs").then(function (t) {
+      tabs = Array.isArray(t) && t.length ? t : [newTab()];
+      open(tabs.find(function (x) { return x.id === localStorage.autoTab; }) || tabs[0]);
+    });
+    status(); setInterval(status, 60e3);
+    sb.channel("verdicts").on("postgres_changes", { event: "*", schema: "public", table: "car_verdicts" }, function (p) {
+      var v = p.new; if (v && v.tab === cur.id) { verdicts[cur.id + v.key] = v; delete pending[cur.id + v.key]; draw(); }
+    }).subscribe();
   }
   $("lForm").onsubmit = function (e) {
     e.preventDefault();

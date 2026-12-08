@@ -121,7 +121,7 @@ async function verdict(hit, criteria) {
   if (!/^(BUY|MAYBE|SKIP)/.test(out)) { if (out) log("claude: " + out.slice(0, 200)); return null; }
   return out.length > 2500 ? out.slice(0, 2500) + "..." : out;
 }
-// ---- CheckerAuto: verdict on a used car (photos read one by one) and a daily web sweep of other car sites ----
+// ---- CheckerAuto: verdict on a used car (photos read one by one) ----
 async function carVerdict(hit, criteria) {
   if (!findClaude()) return null;
   const capFile = path.join(data, "claude-car-count.json"), today = new Date().toISOString().slice(0, 10);
@@ -156,17 +156,6 @@ Link: ${hit.url}
   const out = await runClaude(args, prompt, 300000);
   if (!/^(BUY|MAYBE|SKIP)/.test(out)) { if (out) log("claude (car): " + out.slice(0, 200)); return null; }
   return out.length > 3000 ? out.slice(0, 3000) + "..." : out;
-}
-async function carSweep(profile) {
-  if (!findClaude()) return null;
-  const prompt = `Find CURRENT used-car listings in Poland for this buyer (lives in Gdynia): ${profile}.
-Search the web as widely as you can, but NOT otomoto.pl or olx.pl (those are already checked). Use: autoplac.pl, gratka.pl (moto), sprzedajemy.pl, autoscout24.pl/.de, mobile.de (only if the buyer would realistically import), aaaauto.pl, carsmile/dealer used-car stock (Toyota Używane, Das WeltAuto, Renault Selection, Skoda Plus, BMW Premium Selection etc.), allegro.pl/lokalnie (only if the page opens normally), local dealer sites in Pomorskie.
-Open each candidate listing and check it is still active and really matches. Skip damaged cars, missing documents, scams, prices far below market.
-Reply with ONLY a JSON array of up to 15 best matches, best first, no other text:
-[{"title":"<make model version>","price":<zl>,"year":<year>,"mileage":<km>,"fuel":"<fuel>","gearbox":"<manual/automatic>","city":"<city>","site":"<site name>","url":"<direct https listing link>","image":"<https photo URL if shown, else null>"}]`;
-  const out = await runClaude(["-p", "--model", "sonnet", "--allowedTools", "WebSearch,WebFetch", "--max-turns", "50"], prompt, 1500000);
-  const m = String(out || "").match(/\[[\s\S]*\]/);
-  try { const a = m && JSON.parse(m[0]); return Array.isArray(a) ? a : null; } catch { return null; }
 }
 // Claude's picks: which of the recent Pepper deals are worth it for this buyer
 async function suggest(input) {
@@ -231,7 +220,6 @@ const window = {
     onWake: () => {},
     verdict,
     carVerdict,
-    carSweep,
     priceSearch,
     suggest,
     resell,
@@ -253,7 +241,7 @@ const window = {
 };
 const ctx = vm.createContext(Object.assign(window, { window, console, Promise, Date, Math, JSON, Blob, URL, fetch,
   setTimeout, setInterval, clearTimeout, clearInterval }));
-for (const f of ["config.js", "db.js", "checker.js", "auto/auto-checker.js"]) vm.runInContext(fs.readFileSync(path.join(web, f), "utf8"), ctx, { filename: f });
+for (const f of ["config.js", "db.js", "checker.js", "auto/query.js", "auto/auto-checker.js"]) vm.runInContext(fs.readFileSync(path.join(web, f), "utf8"), ctx, { filename: f });
 // checker.js starts itself (first run after 8 s, then every 15 min) once we're logged in
 await window.DB.login(OKAZJE_EMAIL, OKAZJE_PASSWORD);
 log("Okazje home server started" + (findClaude() ? " (Claude verdicts on)" : " (no Claude: hits without verdicts)"));
