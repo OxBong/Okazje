@@ -53,6 +53,10 @@
     if (f.conds && f.conds.length) qb = f.conds.indexOf("used") >= 0 ? qb.or("cond.is.null,cond.in.(" + f.conds.join(",") + ")") : qb.in("cond", f.conds);   // older rows have no condition yet: count them as used
     if (f.regions && f.regions.length) qb = qb.in("region", f.regions);
     if (f.src && f.src.length) qb = qb.in("src", f.src);
+    // blocked chips (clicked twice): hide these; cars whose site doesn't say stay
+    var no = f.not || {}, qv = function (a) { return "(" + a.map(function (x) { return '"' + String(x).replace(/"/g, "") + '"'; }).join(",") + ")"; };
+    ["body", "fuel", "region", "src"].forEach(function (col) { if (no[col] && no[col].length) qb = col === "src" ? qb.not("src", "in", qv(no[col])) : qb.or(col + ".is.null," + col + ".not.in." + qv(no[col])); });
+    if (no.cond && no.cond.length) qb = no.cond.indexOf("used") >= 0 ? qb.not("cond", "is", null).not("cond", "in", qv(no.cond)) : qb.or("cond.is.null,cond.not.in." + qv(no.cond));
     var mk = f.market || "pl";   // pl (default) / abroad / all / one country code
     if (mk === "abroad") qb = qb.in("src", ABROAD_SRC);
     else if (ABROAD[mk]) qb = qb.eq("src", "AutoScout24 " + mk);
@@ -70,6 +74,7 @@
     if (f.ccMin || f.ccMax) p.push("engine " + (f.ccMin || 0) + "-" + (f.ccMax || "any") + " cm3");
     if (f.bodies && f.bodies.length) p.push("body: " + f.bodies.join("/"));
     if (f.bodyText) p.push("body/shape: " + f.bodyText);
+    var no = f.not || {}; Object.keys(no).forEach(function (k) { if (no[k] && no[k].length) p.push("NOT " + k + ": " + no[k].join("/")); });
     if (f.l100Max) p.push("fuel use at most " + f.l100Max + " l/100 km");
     if (f.fuels && f.fuels.length) p.push("fuel: " + f.fuels.join("/"));
     if (f.gearbox && f.gearbox !== "any") p.push("gearbox: " + f.gearbox);

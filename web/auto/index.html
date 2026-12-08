@@ -114,6 +114,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .checks { display: flex; flex-wrap: wrap; gap: 6px; }
 .checks label { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
 .checks input { width: auto; accent-color: var(--accent); }
+.checks label.no { background: rgba(239,68,68,.16); color: #fca5a5; text-decoration: line-through; }
+.checks label.no input { accent-color: #ef4444; }
 .srcs { display: grid; gap: 6px; font-size: 13px; }
 .srcs div { display: flex; justify-content: space-between; gap: 10px; }
 .srcs .bad { color: var(--bad); } .srcs .ok { color: var(--good); }
@@ -252,6 +254,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <label class="f s6"><span class="lab">Fuel use up to (l/100 km, real-world estimate)</span><input id="fL100" type="text" inputmode="decimal" placeholder="e.g. 7 or 6,5"></label>
       <label class="f"><span class="lab">Listed</span><select id="fDays"><option value="0">Any time</option><option value="1">Last 24 h</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option></select></label>
       <label class="f"><span class="lab">Gearbox</span><select id="fGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
+      <div class="hint f s6">Chips: click once = only these ✓, twice = block them (red), a third time = off.</div>
       <div class="f s6"><span class="lab">Condition (none = any)</span><div class="checks" id="fCond">
         <label><input type="checkbox" value="new">New</label><label><input type="checkbox" value="used">Used</label><label><input type="checkbox" value="repaired">Repaired / after accident</label><label><input type="checkbox" value="damaged">Damaged</label>
       </div></div>
@@ -396,29 +399,42 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (!f.picked && f.q && !f.qText) { f.qText = f.q; f.picked = []; }
     picked = (f.picked || []).slice(); drawPicked();
     $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fL100").value = f.l100Max || ""; $("fDays").value = String(f.days || 0);
-    $("fBody").querySelectorAll("input").forEach(function (i) { i.checked = (f.bodies || []).indexOf(i.value) >= 0; });
+    triSet("fBody", f.bodies, (f.not || {}).body);
     $("fBodyText").value = f.bodyText || "";
     $("fName").value = t.name || ""; $("fQ").value = f.qText || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
     $("fYearFrom").value = f.yearFrom || ""; $("fYearTo").value = f.yearTo || ""; $("fKm").value = f.kmMax || ""; $("fGear").value = f.gearbox || "any";
     $("fAvoid").value = f.avoid || ""; $("fWant").value = t.want || ""; $("fAuto").checked = !!t.auto; $("fNotify").checked = !!t.notify;
-    $("fFuel").querySelectorAll("input").forEach(function (i) { i.checked = (f.fuels || []).indexOf(i.value) >= 0; });
-    $("fCond").querySelectorAll("input").forEach(function (i) { i.checked = (f.conds || []).indexOf(i.value) >= 0; });
-    $("fSrc").querySelectorAll("input").forEach(function (i) { i.checked = (f.src || []).indexOf(i.value) >= 0; });
+    triSet("fFuel", f.fuels, (f.not || {}).fuel);
+    triSet("fCond", f.conds, (f.not || {}).cond);
+    triSet("fSrc", f.src, (f.not || {}).src);
     $("fMarket").value = f.market || "pl";
-    $("fRegion").querySelectorAll("input").forEach(function (i) { i.checked = (f.regions || []).indexOf(i.value) >= 0; });
+    triSet("fRegion", f.regions, (f.not || {}).region);
     search(true);
   }
   function n(id) { var v = parseInt($(id).value, 10); return v > 0 ? v : null; }
+  // Filter chips have 3 states: click once = only these (✓), twice = never these (red, crossed out), third time = off
+  function triState(i, st) { i.dataset.s = st || ""; i.checked = st === "in"; i.indeterminate = st === "out"; i.parentNode.classList.toggle("no", st === "out"); i.parentNode.title = st === "out" ? "Blocked: these are hidden. Click again to clear." : ""; }
+  function tri(g, st) { return [].filter.call($(g).querySelectorAll("input"), function (i) { return (i.dataset.s || "") === st; }).map(function (i) { return i.value; }); }
+  function triSet(g, inc, exc) { $(g).querySelectorAll("input").forEach(function (i) { triState(i, (exc || []).indexOf(i.value) >= 0 ? "out" : (inc || []).indexOf(i.value) >= 0 ? "in" : ""); }); }
+  ["fBody", "fFuel", "fCond", "fSrc", "fRegion"].forEach(function (g) {
+    $(g).addEventListener("click", function (e) {
+      var i = e.target; if (i.tagName !== "INPUT") return;
+      var was = !i.checked, next = { "": "in", "in": "out", "out": "" }[i.dataset.s || ""];
+      triState(i, next);
+      if (i.checked === was) i.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  });
   function readForm() {
     var t = cur;
     t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
     var qText = $("fQ").value.trim();
     t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"), l100Max: (function (v) { return v > 0 ? v : null; })(parseFloat(String($("fL100").value).replace(",", "."))),
-      days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
-      fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
-      conds: [].map.call($("fCond").querySelectorAll("input:checked"), function (i) { return i.value; }),
-      src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }), market: $("fMarket").value,
-      regions: [].map.call($("fRegion").querySelectorAll("input:checked"), function (i) { return i.value; }), avoid: $("fAvoid").value.trim() };
+      days: +$("fDays").value || null, bodies: tri("fBody", "in"), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
+      fuels: tri("fFuel", "in"),
+      conds: tri("fCond", "in"),
+      src: tri("fSrc", "in"), market: $("fMarket").value,
+      regions: tri("fRegion", "in"), avoid: $("fAvoid").value.trim(),
+      not: { body: tri("fBody", "out"), fuel: tri("fFuel", "out"), cond: tri("fCond", "out"), src: tri("fSrc", "out"), region: tri("fRegion", "out") } };
     drawTabs(); saveTabs();
   }
   // ---- make / model picker ----
@@ -597,7 +613,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   try { hidden = JSON.parse(localStorage.autoHidden || "{}"); } catch (e) { hidden = {}; }
   function saveHidden() { localStorage.autoHidden = JSON.stringify(hidden); DB.setSetting("autoHidden", Object.keys(hidden).slice(-3000)).catch(function () {}); }
   // Does the car still fit the tab's condition filter? (damage often shows up only in the description, read later)
-  function fits(c) { var cs = cur && cur.f && cur.f.conds; return !cs || !cs.length || cs.indexOf(c.cond || "used") >= 0; }
+  function fits(c) { var f = (cur && cur.f) || {}, cs = f.conds, no = (f.not && f.not.cond) || []; return (!cs || !cs.length || cs.indexOf(c.cond || "used") >= 0) && no.indexOf(c.cond || "used") < 0; }
   var COND_WHY = { damaged: "damaged", repaired: "repaired or after an accident", new: "new", used: "used" };
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
   function redFlags(c) {   // automatic checks + Claude's own red flag
