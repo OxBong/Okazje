@@ -443,7 +443,7 @@
     var tabs = (await window.DB.getSetting("autoTabs").catch(function () { return null; })) || [];
     var cfg = (await window.DB.getSetting("autoCrawlCfg").catch(function () { return null; })) || {};
     var maxPrice = cfg.maxPrice || Math.max.apply(null, [100000].concat(tabs.map(function (t) { return (t.f && t.f.max) || 0; })));
-    var bands = BANDS.filter(function (b) { return b[0] < maxPrice; });
+    var bands = BANDS.filter(function (b) { return b[0] < maxPrice; }); NB = bands.length;
     if (!st.eurAt || Date.now() - new Date(st.eurAt) > 12 * 3600e3) {   // today's euro rate from NBP (prices abroad are in euro)
       try { var nb = JSON.parse((await B.fetchText("https://api.nbp.pl/api/exchangerates/rates/a/eur/?format=json")).text); var mid = nb.rates[0].mid; if (mid > 3 && mid < 6) { st.eur = mid; st.eurAt = nowIso(); } } catch (e) {}
     }
@@ -479,7 +479,13 @@
   }
   // One page: read, save, move the backfill pointer. A block (403/429/captcha) pauses the whole site for 6 hours,
   // so we never keep knocking (your home IP is shared by everyone at home).
-  var errRun = {};
+  var errRun = {}, NB = 99;
+  // a site's backfill went through every page: count it, so the status can say "all read"
+  function lapCheck(j, info, wrapped) {
+    var b = j.back || "";
+    if (b === "oto" && st.oto && st.oto.b >= NB || b === "olx" && st.olx && st.olx.b >= NB ||
+        /^ab:/.test(b) && st.ab && st.ab[b.slice(3)] && st.ab[b.slice(3)].b >= NB || wrapped) { info.laps = (info.laps || 0) + 1; info.lapAt = nowIso(); }
+  }
   async function runStep(j) {
     var info = st.src[j.s] || (st.src[j.s] = { read: 0, added: 0 });
     try {
@@ -488,7 +494,9 @@
       if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
       if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
       if (/^ab:/.test(j.back || "")) { var ab = st.ab[j.back.slice(3)]; if (cars.length < 5 || ab.page >= 20) { ab.b++; ab.page = 1; } else ab.page++; }
-      if (SITES[j.back]) { st.pg[j.back] = cars.length < 5 || st.pg[j.back] >= SITES[j.back].max ? 2 : st.pg[j.back] + 1; }
+      var wrapped = SITES[j.back] && (cars.length < 5 || st.pg[j.back] >= SITES[j.back].max);
+      if (SITES[j.back]) { st.pg[j.back] = wrapped ? 2 : st.pg[j.back] + 1; }
+      lapCheck(j, info, wrapped);
     } catch (e) {
       var msg = String(e.message || e).slice(0, 120), isBlock = /blocked|HTTP 403|HTTP 429/.test(msg);
       info.failed = nowIso();
@@ -496,7 +504,8 @@
       if (j.back === "olx" && st.olx) { st.olx.b++; st.olx.off = 0; }
       if (/^ab:/.test(j.back || "") && st.ab) { var ab2 = st.ab[j.back.slice(3)]; if (ab2) { ab2.b++; ab2.page = 1; } }
       // past the last results page some sites answer 404: start the backfill over instead of asking for that page forever
-      if (SITES[j.back] && st.pg && /HTTP 404|HTTP 410/.test(msg)) { st.pg[j.back] = 2; errRun[j.lane] = 0; delete info.error; delete info.failed; return; }
+      if (SITES[j.back] && st.pg && /HTTP 404|HTTP 410/.test(msg)) { st.pg[j.back] = 2; errRun[j.lane] = 0; delete info.error; delete info.failed; lapCheck(j, info, true); return; }
+      lapCheck(j, info, false);
       info.error = laneFailed(j.lane, msg, isBlock);
       B.log("CheckerAuto " + j.s + ": " + info.error);
     }

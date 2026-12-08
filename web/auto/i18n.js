@@ -100,7 +100,7 @@
     [/^(🚩 )?(Imported from the USA|Says accident-free|Site says not damaged|Right-hand drive)(.*)$/, function (m, f, a, b) { return D[a + b] ? (f || "") + D[a + b] : m; }],
     [/^Akcyza \((.+)\)$/, "Akcyza ($1)"],
     [/^([\d\s\u00a0\u202f]+) cars match$/, "Pasujących aut: $1"], [/^listed just now$/, "dodane przed chwilą"], [/^listed (\d+) (min|h|d) ago$/, function (m, n, u) { return "dodane " + n + " " + ({ min: "min", h: "godz.", d: "dni" })[u] + " temu"; }],
-    [/^just now$/, "przed chwilą"], [/^(\d+) photos$/, "Zdjęć: $1"], [/^([\d\s\u00a0\u202f]+) read, ([\d\s\u00a0\u202f]+) added$/, "przeczytano $1, dodano $2"],
+    [/^just now$/, "przed chwilą"], [/^· all read ✓$/, "· wszystko przeczytane ✓"], [/^· all read (\d+)×$/, "· wszystko przeczytane $1×"], [/^(\d+) photos$/, "Zdjęć: $1"], [/^([\d\s\u00a0\u202f]+) read, ([\d\s\u00a0\u202f]+) added$/, "przeczytano $1, dodano $2"],
     [/^([\d\s\u00a0\u202f]+) cars in database · updated (.+)$/, function (m, n, a) { return n + " aut w bazie · aktualizacja " + tr(a); }], [/^(\d+) min ago$/, "$1 min temu"], [/^(\d+) h ago$/, "$1 godz. temu"], [/^(\d+) d ago$/, "$1 dni temu"],
     [/^(\d+)% cheaper than usual$/, "$1% taniej niż zwykle"], [/^(\d+)% dearer than usual$/, "$1% drożej niż zwykle"], [/^Up to (.+)$/, "Do $1"], [/^Added to Selected \((\d+)\)$/, "Dodano do wybranych ($1)"],
     [/^Not enough similar cars in the database yet to compare \((\d+)\)\.$/, "Za mało podobnych aut w bazie do porównania ($1)."], [/ registered in Poland$/, " zarejestrowane w Polsce"],
