@@ -114,11 +114,12 @@
     var pr = paramsOf(o);
     var loc = o.location || o.address || {};
     var city = (loc.city && (loc.city.name || loc.city)) || loc.addressLocality || loc.cityName || null;
-    var th = o.thumbnail || o.image || o.photo || o.mainImage;
+    var th = o.thumbnail || o.image || o.photo || o.mainImage || o.images || o.photos || o.pictures;
+    if (Array.isArray(th)) th = th[0];
     if (th && typeof th === "object") th = th.x2 || th.x1 || th.url || th.src || [].concat(th)[0];
     if (Array.isArray(th)) th = th[0];
     return {
-      src: src, id: String(o.id || url).slice(0, 200), title: title.trim().slice(0, 160), url: url, price: price, city: typeof city === "string" ? city : null,
+      src: src, id: String((url.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/) || [])[0] || o.id || url).slice(0, 200), title: title.trim().slice(0, 160), url: url, price: price, city: typeof city === "string" ? city : null,
       region: loc.region ? (loc.region.name || loc.region) : loc.addressRegion || null, make: pick(pr, /^make$/), model: pick(pr, /^model$/),
       year: num(pick(pr, /^(year|rok|vehiclemodeldate)/)), mileage: num(pick(pr, /mil(e)?age|przebieg/)),
       fuel: pick(pr, /fuel|petrol|paliwo/), gearbox: pick(pr, /gearbox|transmission|skrzynia/),
@@ -291,7 +292,7 @@
     Autoplac: { url: function (p) { return "https://autoplac.pl/oferty/samochody-osobowe" + (p > 1 ? "?p=" + p : ""); }, max: 400 },
     Gratka: { url: function (p) { return "https://motogratka.pl/motoryzacja/osobowe" + (p > 1 ? "?page=" + p : ""); }, max: 400 },
     Sprzedajemy: { url: function (p) { return "https://sprzedajemy.pl/motoryzacja/samochody-osobowe" + (p > 1 ? "?offset=" + (p - 1) * 30 : ""); }, max: 300 },
-    AutoScout24: { url: function (p) { return "https://www.autoscout24.pl/lst?sort=age&desc=1" + (p > 1 ? "&page=" + p : ""); }, max: 20 }
+    AutoScout24: { url: function (p) { return "https://www.autoscout24.pl/lst?sort=age&desc=1&cy=PL" + (p > 1 ? "&page=" + p : ""); }, max: 20 }
   };
   async function sitePage(name, p) {
     var url = SITES[name].url(p), host = new URL(url).hostname.replace(/^www\./, "");
