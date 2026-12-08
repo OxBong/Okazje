@@ -19,7 +19,18 @@ function createWindow() {
     if (isMain && code !== -3 && url.startsWith("https:")) win.loadFile(path.join(__dirname, "web", "auto", "index.html"));
   });
   win.loadURL(WEB_URL).catch(() => {});
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    // the "Selected cars" page opens as its own app window (same login); everything else goes to the browser
+    if (/#selected$/.test(url) && (url.startsWith(WEB_URL) || url.startsWith("file:"))) return { action: "allow", overrideBrowserWindowOptions: {
+      width: 1240, height: 820, backgroundColor: "#05080d", title: "CheckerAuto · Selected", autoHideMenuBar: true, icon: path.join(__dirname, "build", "icon.png"),
+      webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false } } };
+    if (/^https?:/.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  win.webContents.on("did-create-window", (child) => {
+    child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+    child.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("file:") && !url.startsWith(WEB_URL)) { e.preventDefault(); shell.openExternal(url); } });
+  });
   win.webContents.on("will-navigate", (e, url) => {
     if (url.startsWith("file:") || url.startsWith(WEB_URL)) return;
     e.preventDefault(); shell.openExternal(url);
@@ -41,6 +52,14 @@ ipcMain.handle("fetchText", async (_e, url) => {
     const r = await net.fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "Accept-Language": "pl-PL,pl;q=0.9,en;q=0.8" } });
     return { status: r.status, text: await r.text() };
   } catch (e) { return { status: 0, text: "", error: String(e && e.message || e) }; }
+});
+ipcMain.handle("fetchImage", async (_e, url) => {   // a car photo for the Excel export
+  if (!/^https:\/\//.test(String(url))) return null;
+  try {
+    const r = await net.fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36" } });
+    if (!r.ok) return null;
+    return { type: r.headers.get("content-type") || "", b64: Buffer.from(await r.arrayBuffer()).toString("base64") };
+  } catch { return null; }
 });
 ipcMain.handle("openLog", () => shell.openPath(path.join(app.getPath("userData"), "log.txt")));
 let updating = false;
