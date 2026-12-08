@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CheckerAuto</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="CheckerAuto"><meta name="theme-color" content="#05080d">
+<link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #05080d; --surface: #0d131c; --soft: #151d29; --line: #1f2a3a; --ink: #eef3fa; --muted: #8593a6;
+  --accent: #2f80ff; --accent-soft: #0d1d36; --good: #17b26a; --good-soft: #0b2a1c; --warn: #f5a524; --warn-soft: #2b1f0a; --bad: #ff5a4f; --bad-soft: #2d1110;
+  --f: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; --r: 18px; --shadow: 0 0 0 1px #172131;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); overflow-x: clip; }
+body { color: var(--ink); font-family: var(--f); font-size: 15px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+h1, h2, h3 { margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
+[hidden] { display: none !important; }
+.login { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 16px; }
+.login form { width: 100%; max-width: 360px; display: grid; gap: 12px; }
+.login h1 { font-size: 28px; font-weight: 800; display: flex; gap: 10px; align-items: center; }
+.login p { color: var(--muted); margin: 0; }
+.err { color: var(--bad); font-size: 13px; min-height: 18px; }
+input, select, textarea { font-size: 16px; background: var(--soft); border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; width: 100%; }
+input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
+textarea { resize: vertical; min-height: 64px; }
+.btn { border: 0; background: var(--soft); padding: 10px 16px; border-radius: 12px; cursor: pointer; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn:hover { background: var(--line); }
+.btn.primary { background: var(--accent); color: #fff; }
+.btn.small { padding: 7px 12px; font-size: 13px; border-radius: 10px; }
+.btn.pill { border-radius: 999px; }
+.x { border: 0; background: var(--soft); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 18px; }
+
+.top { position: sticky; top: 0; z-index: 5; background: rgba(5,8,13,.88); backdrop-filter: saturate(1.6) blur(14px); padding: 12px 16px; }
+.top-in { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+.logo svg { width: 20px; height: 20px; }
+.brand h1 { font-size: 20px; font-weight: 800; }
+.brand > div { min-width: 0; }
+.sync { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.sync span { overflow: hidden; text-overflow: ellipsis; }
+.sync i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+.sync.ok i { background: var(--good); }
+.topbtns { display: flex; gap: 8px; flex: none; }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 8px 16px 56px; display: grid; gap: 16px; }
+.summary { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.stat { background: var(--surface); border-radius: var(--r); padding: 14px 16px; display: grid; gap: 2px; box-shadow: var(--shadow); min-width: 0; }
+.stat .k { font-size: 12px; color: var(--muted); font-weight: 500; }
+.stat .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stat .s { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat.hot { background: var(--accent); }
+.stat.hot .k, .stat.hot .s { color: rgba(255,255,255,.85); }
+@media (max-width: 700px) { .summary { grid-template-columns: repeat(2, minmax(0,1fr)); } }
+
+.bar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+.chips button { border: 0; background: var(--surface); border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--line); }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+.bar select { width: auto; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 7px 12px; font-size: 14px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+@media (max-width: 420px) { .grid { grid-template-columns: minmax(0,1fr); } }
+.car { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; display: grid; align-content: start; min-width: 0; }
+.car.dim { opacity: .55; }
+.gal { position: relative; aspect-ratio: 4 / 3; background: var(--soft); display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.gal::-webkit-scrollbar { display: none; }
+.gal img { flex: none; width: 100%; height: 100%; object-fit: cover; scroll-snap-align: start; cursor: zoom-in; }
+.gal .none { margin: auto; color: var(--muted); font-size: 13px; }
+.galwrap { position: relative; }
+.galwrap .cnt { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.65); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; }
+.galwrap .src { position: absolute; left: 10px; top: 10px; background: rgba(0,0,0,.65); border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 600; }
+.galwrap .star { position: absolute; right: 10px; top: 10px; border: 0; background: rgba(0,0,0,.65); color: #fff; border-radius: 50%; width: 34px; height: 34px; cursor: pointer; font-size: 16px; }
+.galwrap .star.on { color: #ffd23f; }
+.body { padding: 14px 16px 16px; display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.car h3 { font-size: 16px; font-weight: 600; line-height: 1.3; }
+.pr { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pr b { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pr span { font-size: 12px; color: var(--muted); }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { background: var(--soft); border-radius: 8px; padding: 2px 8px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.verdict { border-radius: 12px; padding: 10px 12px; font-size: 14px; background: var(--soft); }
+.verdict .p { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .06em; padding: 2px 8px; border-radius: 999px; margin-right: 6px; background: var(--line); }
+.verdict.buy { background: var(--good-soft); } .verdict.buy .p { background: var(--good); color: #fff; }
+.verdict.maybe { background: var(--warn-soft); } .verdict.maybe .p { background: var(--warn); color: #000; }
+.verdict.skip { background: var(--bad-soft); } .verdict.skip .p { background: var(--bad); color: #fff; }
+.verdict.wait { color: var(--muted); }
+details { font-size: 13px; }
+details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-size: 13px; }
+details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; color: var(--ink); }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.empty { background: var(--surface); border-radius: var(--r); padding: 28px; text-align: center; color: var(--muted); box-shadow: var(--shadow); }
+
+.setp { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; padding: 16px; }
+.setp-in { max-width: 760px; margin: 0 auto; display: grid; gap: 16px; }
+.setp-top { display: flex; justify-content: space-between; align-items: center; }
+.setp-top h2 { font-size: 22px; font-weight: 800; }
+.sheet { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); padding: 18px; display: grid; gap: 12px; }
+.sheet h3 { font-size: 16px; }
+.form { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 12px; }
+.f { display: grid; gap: 5px; min-width: 0; grid-column: span 3; }
+.f.s6 { grid-column: span 6; } .f.s2 { grid-column: span 2; }
+@media (max-width: 520px) { .f, .f.s2 { grid-column: span 6; } }
+.lab { font-size: 12px; font-weight: 600; color: var(--muted); }
+.hint { font-size: 12px; color: var(--muted); }
+.checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.checks label { display: inline-flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+.checks input { width: auto; accent-color: var(--accent); }
+.srcs { display: grid; gap: 6px; font-size: 13px; }
+.srcs div { display: flex; justify-content: space-between; gap: 10px; }
+.srcs .bad { color: var(--bad); } .srcs .ok { color: var(--good); }
+
+.lb { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.94); display: grid; place-items: center; }
+.lb img { max-width: 96vw; max-height: 86vh; object-fit: contain; border-radius: 8px; }
+.lb button { position: fixed; top: 14px; border: 0; background: rgba(255,255,255,.12); color: #fff; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; cursor: pointer; }
+.lb .c { right: 14px; } .lb .pv { left: 14px; top: 50%; } .lb .nx { right: 14px; top: 50%; }
+.lb .n { position: fixed; bottom: 16px; left: 0; right: 0; text-align: center; color: #ccc; font-size: 13px; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); border-radius: 999px; padding: 8px 16px; font-size: 14px; font-weight: 600; z-index: 70; }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="car" viewBox="0 0 24 24"><path fill="#fff" d="M5 11l1.6-4.3A2 2 0 0 1 8.5 5.4h7a2 2 0 0 1 1.9 1.3L19 11h.5a1.5 1.5 0 0 1 1.5 1.5V17a1 1 0 0 1-1 1h-1.1a2.5 2.5 0 0 1-4.8 0H9.9a2.5 2.5 0 0 1-4.8 0H4a1 1 0 0 1-1-1v-4.5A1.5 1.5 0 0 1 4.5 11H5zm2.1 0h9.8l-1.2-3.4a.5.5 0 0 0-.5-.3H8.8a.5.5 0 0 0-.5.3L7.1 11zM7.5 16.6a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2zm9 0a1.1 1.1 0 1 0 0-2.2 1.1 1.1 0 0 0 0 2.2z"/></symbol></svg>
+
+<div class="login" id="login" hidden>
+  <form id="lForm">
+    <h1><span class="logo"><svg><use href="#car"/></svg></span>CheckerAuto</h1>
+    <p>Log in with your Okazje account.</p>
+    <input id="lEmail" type="email" placeholder="Email" autocomplete="username" required>
+    <input id="lPw" type="password" placeholder="Password" autocomplete="current-password" required>
+    <div class="err" id="lErr"></div>
+    <button class="btn primary" type="submit">Log in</button>
+  </form>
+</div>
+
+<div id="app" hidden>
+<header class="top"><div class="top-in">
+  <div class="brand"><span class="logo"><svg><use href="#car"/></svg></span>
+    <div><h1>CheckerAuto</h1><div class="sync" id="sync"><i></i><span>Loading…</span></div></div></div>
+  <div class="topbtns">
+    <button class="btn pill small" id="checkBtn">Check now</button>
+    <button class="btn pill small primary" id="setBtn">What I want</button>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <div class="summary" id="summary"></div>
+  <div class="bar">
+    <div class="chips" id="chips"></div>
+    <select id="sort" aria-label="Sort">
+      <option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option>
+    </select>
+  </div>
+  <div class="grid" id="grid"></div>
+</main>
+</div>
+
+<div class="setp" id="setp" hidden><div class="setp-in">
+  <div class="setp-top"><h2>What I want</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
+  <div class="sheet">
+    <h3>The car</h3>
+    <div class="form">
+      <label class="f s6"><span class="lab">Makes and models (comma separated; empty = any car)</span><input id="pModels" placeholder="Toyota Yaris, Honda Jazz, Skoda Fabia"></label>
+      <label class="f s2"><span class="lab">Budget from (zł)</span><input id="pMin" type="number" inputmode="numeric" placeholder="0"></label>
+      <label class="f s2"><span class="lab">Budget to (zł)</span><input id="pMax" type="number" inputmode="numeric" placeholder="30000"></label>
+      <label class="f s2"><span class="lab">Year from</span><input id="pYear" type="number" inputmode="numeric" placeholder="2012"></label>
+      <label class="f s2"><span class="lab">Max mileage (km)</span><input id="pKm" type="number" inputmode="numeric" placeholder="180000"></label>
+      <label class="f s2"><span class="lab">Gearbox</span><select id="pGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
+      <label class="f s2"><span class="lab">Distance from Gdynia</span><select id="pDist"><option value="0">All of Poland</option><option value="25">25 km</option><option value="50">50 km</option><option value="100">100 km</option><option value="150">150 km</option><option value="200">200 km</option><option value="300">300 km</option></select></label>
+      <div class="f s6"><span class="lab">Fuel (none ticked = any)</span><div class="checks" id="pFuel">
+        <label><input type="checkbox" value="petrol">Petrol</label><label><input type="checkbox" value="lpg">Petrol + LPG</label><label><input type="checkbox" value="diesel">Diesel</label><label><input type="checkbox" value="hybrid">Hybrid</label><label><input type="checkbox" value="electric">Electric</label>
+      </div></div>
+      <label class="f s6"><span class="lab">Body type</span><input id="pBody" placeholder="hatchback or kombi"></label>
+      <label class="f s6"><span class="lab">Skip listings with these words</span><input id="pAvoid" placeholder="anglik, uszkodzony, na części, bez dokumentów"></label>
+      <label class="f s6"><span class="lab">Anything else Claude should know</span><textarea id="pWant" placeholder="First car, cheap to run and insure, reliable engine, I'm 1.83 m tall"></textarea></label>
+    </div>
+  </div>
+  <div class="sheet">
+    <h3>Where to look</h3>
+    <div class="checks" id="pSites">
+      <label><input type="checkbox" value="otomoto" checked>Otomoto</label><label><input type="checkbox" value="olx" checked>OLX</label><label><input type="checkbox" value="web" checked>Daily Claude web search (Autoplac, Gratka, Sprzedajemy, AutoScout24, dealers…)</label>
+    </div>
+    <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="pLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
+    <div class="hint">Paste a search results link from any site. CheckerAuto tries to read the cars from it; the status below says if it works.</div>
+    <div class="srcs" id="srcs"></div>
+    <div class="acts"><button class="btn small" id="sweepBtn">Run the web search now</button></div>
+  </div>
+  <div class="acts"><button class="btn primary" id="pSave">Save</button><span class="err" id="pErr"></span></div>
+  <div class="hint">Checks run on your home server every 15–25 min. Phone alerts go to your Okazje ntfy topic (BUY and “worth a look” cars only).</div>
+  <div class="acts"><button class="btn small" id="logout">Log out</button><a class="btn small" href="../">Open Okazje</a></div>
+</div></div>
+
+<div class="lb" id="lb" hidden><img id="lbImg" alt=""><button class="c" id="lbC" aria-label="Close">×</button><button class="pv" id="lbP" aria-label="Previous">‹</button><button class="nx" id="lbN" aria-label="Next">›</button><div class="n" id="lbNo"></div></div>
+
+<script src="../vendor/supabase.js"></script>
+<script src="../config.js"></script>
+<script src="../db.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var sb = DB.sb, cars = [], status = null, profile = null, filter = "all";
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function zl(n) { return Math.round(n).toLocaleString("pl-PL") + " zł"; }
+  function ago(t) { var m = Math.round((Date.now() - new Date(t)) / 60e3); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " d ago"; }
+  function kind(c) { var v = c.verdict || ""; return /^BUY/.test(v) ? "buy" : /^MAYBE/.test(v) ? "maybe" : /^SKIP/.test(v) ? "skip" : "wait"; }
+  function toast(t) { var d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(function () { d.remove(); }, 2200); }
+
+  function load() {
+    return Promise.all([
+      sb.from("car_hits").select("id,data,created_at").order("created_at", { ascending: false }).limit(300),
+      DB.getSetting("autoStatus"), DB.getSetting("autoProfile")
+    ]).then(function (r) {
+      if (r[0].error) { $("grid").innerHTML = '<div class="empty">Can’t read cars: ' + esc(r[0].error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; return; }
+      cars = r[0].data.map(function (x) { return Object.assign({ hitId: x.id, time: x.created_at }, x.data); });
+      status = r[1]; profile = r[2];
+      render();
+    });
+  }
+  function render() {
+    var s = $("sync");
+    s.className = "sync" + (status && Date.now() - new Date(status.at) < 45 * 60e3 ? " ok" : "");
+    s.querySelector("span").textContent = status ? "Checked " + ago(status.at) + " by " + status.by : profile ? "Waiting for the first check" : "Set what you want to start";
+    var live = cars.filter(function (c) { return !c.dismissed; });
+    var buy = live.filter(function (c) { return kind(c) === "buy"; });
+    var today = live.filter(function (c) { return Date.now() - new Date(c.time) < 864e5; });
+    var prices = live.map(function (c) { return c.price; }).filter(Boolean).sort(function (a, b) { return a - b; });
+    $("summary").innerHTML =
+      '<div class="stat hot"><span class="k">Claude says BUY</span><span class="v">' + buy.length + '</span><span class="s">' + (buy[0] ? esc(buy[0].title) : "none yet") + '</span></div>' +
+      '<div class="stat"><span class="k">New today</span><span class="v">' + today.length + '</span><span class="s">' + live.length + ' cars in total</span></div>' +
+      '<div class="stat"><span class="k">Cheapest</span><span class="v">' + (prices[0] ? zl(prices[0]) : "–") + '</span><span class="s">median ' + (prices.length ? zl(prices[Math.floor(prices.length / 2)]) : "–") + '</span></div>' +
+      '<div class="stat"><span class="k">Sites</span><span class="v">' + (status ? Object.keys(status.sources || {}).length + (status.sweep && status.sweep.at ? 1 : 0) : 0) + '</span><span class="s">' + esc(status ? Object.keys(status.sources || {}).join(", ") : "") + '</span></div>';
+    var chips = [["all", "All"], ["buy", "BUY"], ["maybe", "MAYBE"], ["skip", "SKIP"], ["saved", "★ Saved"], ["hidden", "Hidden"]];
+    $("chips").innerHTML = chips.map(function (c) { return '<button data-f="' + c[0] + '" aria-pressed="' + (filter === c[0]) + '">' + c[1] + '</button>'; }).join("");
+    var list = cars.filter(function (c) {
+      if (filter === "hidden") return c.dismissed;
+      if (c.dismissed) return false;
+      if (filter === "saved") return c.saved;
+      return filter === "all" || kind(c) === filter;
+    });
+    var so = $("sort").value;
+    list.sort(function (a, b) {
+      if (so === "price") return a.price - b.price;
+      if (so === "year") return (b.year || 0) - (a.year || 0);
+      if (so === "km") return (a.mileage || 9e9) - (b.mileage || 9e9);
+      return new Date(b.time) - new Date(a.time);
+    });
+    $("grid").innerHTML = list.length ? list.map(card).join("") : '<div class="empty">' + (profile ? "No cars here yet. New matches show up after the next check." : "Tap <b>What I want</b> to set your budget and models.") + '</div>';
+  }
+  function card(c) {
+    var ph = (c.photos && c.photos.length ? c.photos : c.image ? [c.image] : []);
+    var k = kind(c), v = c.verdict || "";
+    var ask = (c.analysis || "").split(/Ask the seller:\s*/i);
+    var tags = [c.year, c.mileage ? Math.round(c.mileage).toLocaleString("pl-PL") + " km" : null, c.fuel, c.gearbox, c.engine, c.power, c.city].filter(Boolean);
+    return '<article class="car' + (c.dismissed ? " dim" : "") + '" data-id="' + c.hitId + '">' +
+      '<div class="galwrap"><div class="gal">' + (ph.length ? ph.map(function (u, i) { return '<img loading="lazy" referrerpolicy="no-referrer" src="' + esc(u) + '" data-i="' + i + '" alt="Photo ' + (i + 1) + '">'; }).join("") : '<span class="none">No photos yet</span>') + '</div>' +
+      '<span class="src">' + esc(c.src) + '</span>' + (ph.length > 1 ? '<span class="cnt">' + ph.length + ' photos</span>' : "") +
+      '<button class="star' + (c.saved ? " on" : "") + '" data-act="save" aria-label="Save">★</button></div>' +
+      '<div class="body"><h3>' + esc(c.title) + '</h3>' +
+      '<div class="pr"><b>' + zl(c.price) + '</b><span>' + ago(c.time) + '</span></div>' +
+      (tags.length ? '<div class="tags">' + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+      '<div class="verdict ' + k + '">' + (k === "wait" ? "Claude’s verdict is on the way…" : '<span class="p">' + k.toUpperCase() + '</span>' + esc(v.replace(/^(BUY|MAYBE|SKIP)\s*[:\-–]?\s*/, ""))) + '</div>' +
+      (ask[0].trim() ? '<details><summary>Claude’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
+      (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
+      '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' +
+      '<button class="btn small" data-act="hide">' + (c.dismissed ? "Unhide" : "Hide") + '</button></div></div></article>';
+  }
+  function update(c) { var d = Object.assign({}, c); delete d.hitId; delete d.time; return sb.from("car_hits").update({ data: d }).eq("id", c.hitId); }
+
+  $("chips").onclick = function (e) { var b = e.target.closest("button"); if (b) { filter = b.dataset.f; render(); } };
+  $("sort").onchange = render;
+  $("grid").onclick = function (e) {
+    var el = e.target.closest("[data-act],img[data-i]"); if (!el) return;
+    var art = el.closest(".car"), c = cars.find(function (x) { return String(x.hitId) === art.dataset.id; });
+    if (!c) return;
+    if (el.tagName === "IMG") return openLb(c.photos && c.photos.length ? c.photos : [c.image], +el.dataset.i);
+    var a = el.dataset.act;
+    if (a === "save") { c.saved = !c.saved; update(c); render(); }
+    if (a === "hide") { c.dismissed = !c.dismissed; update(c); render(); }
+    if (a === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
+  };
+  // lightbox
+  var lbList = [], lbI = 0;
+  function openLb(list, i) { lbList = list; lbI = i; showLb(); $("lb").hidden = false; }
+  function showLb() { $("lbImg").src = lbList[lbI]; $("lbNo").textContent = (lbI + 1) + " / " + lbList.length; }
+  $("lbC").onclick = function () { $("lb").hidden = true; };
+  $("lbP").onclick = function () { lbI = (lbI - 1 + lbList.length) % lbList.length; showLb(); };
+  $("lbN").onclick = function () { lbI = (lbI + 1) % lbList.length; showLb(); };
+  document.addEventListener("keydown", function (e) { if ($("lb").hidden) return; if (e.key === "Escape") $("lbC").onclick(); if (e.key === "ArrowLeft") $("lbP").onclick(); if (e.key === "ArrowRight") $("lbN").onclick(); });
+
+  // settings
+  function openSet() {
+    var P = profile || {};
+    $("pModels").value = P.models || ""; $("pMin").value = P.min || ""; $("pMax").value = P.max || ""; $("pYear").value = P.yearFrom || ""; $("pKm").value = P.mileageMax || "";
+    $("pGear").value = P.gearbox || "any"; $("pDist").value = String(P.km || 0); $("pBody").value = P.body || ""; $("pAvoid").value = P.avoid != null ? P.avoid : "anglik, uszkodzony, na części, bez dokumentów";
+    $("pWant").value = P.want || ""; $("pLinks").value = P.links || "";
+    $("pFuel").querySelectorAll("input").forEach(function (i) { i.checked = (P.fuels || []).indexOf(i.value) >= 0; });
+    $("pSites").querySelectorAll("input").forEach(function (i) { i.checked = (P.sites || {})[i.value] !== false; });
+    var src = status && status.sources || {};
+    $("srcs").innerHTML = Object.keys(src).map(function (k) { var s = src[k]; return '<div><span>' + esc(k) + '</span><span class="' + (s.fail && !s.ok ? "bad" : "ok") + '">' + (s.fail && !s.ok ? esc(s.error || "failed") : (s.seen || 0) + " listings read" + (s.note ? " · " + esc(s.note) : "")) + '</span></div>'; }).join("") +
+      (status && status.sweep ? '<div><span>Claude web search</span><span>' + (status.sweep.busy ? "running…" : (status.sweep.error ? '<span class="bad">' + esc(status.sweep.error) + '</span>' : status.sweep.found + " new, " + ago(status.sweep.at))) + '</span></div>' : "");
+    $("setp").hidden = false;
+  }
+  function n(id) { var v = parseInt($(id).value, 10); return v > 0 ? v : null; }
+  $("setBtn").onclick = openSet;
+  $("setClose").onclick = function () { $("setp").hidden = true; };
+  $("pSave").onclick = function () {
+    var sites = {}; $("pSites").querySelectorAll("input").forEach(function (i) { sites[i.value] = i.checked; });
+    var P = { models: $("pModels").value.trim(), min: n("pMin"), max: n("pMax"), yearFrom: n("pYear"), mileageMax: n("pKm"), gearbox: $("pGear").value, km: +$("pDist").value,
+      fuels: [].map.call($("pFuel").querySelectorAll("input:checked"), function (i) { return i.value; }), body: $("pBody").value.trim(), avoid: $("pAvoid").value.trim(),
+      want: $("pWant").value.trim(), links: $("pLinks").value.trim(), sites: sites, updated: new Date().toISOString() };
+    if (!P.max && !P.models) { $("pErr").textContent = "Set at least a budget or a model."; return; }
+    DB.setSetting("autoProfile", P).then(function () { profile = P; $("pErr").textContent = ""; $("setp").hidden = true; render(); return DB.setSetting("autoCheckNow", new Date().toISOString()); })
+      .then(function () { toast("Saved, checking now"); }).catch(function (e) { $("pErr").textContent = e.message || "Couldn't save"; });
+  };
+  $("sweepBtn").onclick = function () { DB.setSetting("autoSweepNow", new Date().toISOString()).then(function () { DB.setSetting("autoCheckNow", new Date().toISOString()); toast("Web search starts within a minute (takes ~15 min)"); }); };
+  $("checkBtn").onclick = function () { DB.setSetting("autoCheckNow", new Date().toISOString()).then(function () { toast("Checking now…"); }); };
+  $("logout").onclick = function () { DB.logout().then(function () { location.reload(); }); };
+
+  function start() {
+    $("login").hidden = true; $("app").hidden = false;
+    load();
+    var t = null;
+    sb.channel("cars").on("postgres_changes", { event: "*", schema: "public", table: "car_hits" }, function () { clearTimeout(t); t = setTimeout(load, 800); }).subscribe();
+    setInterval(load, 60e3);
+  }
+  $("lForm").onsubmit = function (e) {
+    e.preventDefault();
+    DB.login($("lEmail").value.trim(), $("lPw").value).then(start).catch(function (x) { $("lErr").textContent = x.message || "Couldn't log in"; });
+  };
+  DB.session().then(function (s) { if (s) start(); else $("login").hidden = false; });
+})();
+</script>
+</body></html>

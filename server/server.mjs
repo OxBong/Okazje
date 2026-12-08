@@ -121,6 +121,53 @@ async function verdict(hit, criteria) {
   if (!/^(BUY|MAYBE|SKIP)/.test(out)) { if (out) log("claude: " + out.slice(0, 200)); return null; }
   return out.length > 2500 ? out.slice(0, 2500) + "..." : out;
 }
+// ---- CheckerAuto: verdict on a used car (photos read one by one) and a daily web sweep of other car sites ----
+async function carVerdict(hit, criteria) {
+  if (!findClaude()) return null;
+  const capFile = path.join(data, "claude-car-count.json"), today = new Date().toISOString().slice(0, 10);
+  let cap = { day: today, n: 0 };
+  try { const c = JSON.parse(fs.readFileSync(capFile, "utf8")); if (c.day === today) cap = c; } catch {}
+  if (cap.n >= 50) { log("CheckerAuto verdict limit (50/day) reached"); return null; }
+  cap.n++; fs.writeFileSync(capFile, JSON.stringify(cap));
+  const facts = [hit.year && "year " + hit.year, hit.mileage && hit.mileage + " km", hit.fuel, hit.gearbox, hit.engine && "engine " + hit.engine, hit.power && "power " + hit.power, hit.body].filter(Boolean).join(", ");
+  let prompt = `You are an experienced used-car inspector helping a young buyer in Gdynia, Poland. Plain text, English, no markdown except "- " bullets. Don't claim a defect you can't clearly see; say "looks like" when unsure.
+Answer in exactly this shape:
+Line 1: BUY, MAYBE or SKIP, then one short sentence why (max 200 characters). If MAYBE but the buyer should look at it now (rare, strong deal), start with "MAYBE (worth a look)".
+Blank line, then "Details:" and 4-8 short lines starting with "- ": price vs typical Polish market price for this model, year, mileage and engine; known weak points of this engine/gearbox/model year; what each photo shows (say photo numbers: rust, paint or panel-gap differences, dents, tyres, interior wear vs the mileage, dashboard warning lights, odometer matching the stated mileage, stock or mismatched photos); red flags (import without docs, "anglik", too cheap = scam, deposit requests, damaged, no service history, mileage that looks rolled back); and a fair offer price in zl.
+Blank line, then "Ask the seller:" and one short message in Polish starting "Dzień dobry," asking only what the listing doesn't answer, always including the VIN, registration number and first registration date (to check on historiapojazdu.gov.pl). No price offer in it.
+Buyer wants: ${criteria}
+Listing: ${hit.name}
+Price: ${hit.price} zl${hit.city ? " in " + hit.city : ""}
+Facts: ${facts || "see description"}
+Description: ${hit.fullDesc || hit.desc || ""}
+Link: ${hit.url}
+`;
+  const pdir = path.join(os.tmpdir(), "checkerauto-photos");
+  fs.rmSync(pdir, { recursive: true, force: true }); fs.mkdirSync(pdir, { recursive: true });
+  const files = [];
+  for (const [i, u] of (hit.photos || []).slice(0, 8).entries()) {
+    try { const r = await fetch(u, { headers: { "User-Agent": UA } }); if (r.ok) { const f = path.join(pdir, `${i + 1}.jpg`); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); files.push(f); } } catch {}
+  }
+  const args = ["-p", "--model", "haiku"];
+  if (files.length) {
+    prompt += `Photos of the car (read every one with the Read tool before answering): ${files.join(", ")}`;
+    args.push("--allowedTools", "Read", "--add-dir", pdir, "--max-turns", "12");
+  }
+  const out = await runClaude(args, prompt, 300000);
+  if (!/^(BUY|MAYBE|SKIP)/.test(out)) { if (out) log("claude (car): " + out.slice(0, 200)); return null; }
+  return out.length > 3000 ? out.slice(0, 3000) + "..." : out;
+}
+async function carSweep(profile) {
+  if (!findClaude()) return null;
+  const prompt = `Find CURRENT used-car listings in Poland for this buyer (lives in Gdynia): ${profile}.
+Search the web as widely as you can, but NOT otomoto.pl or olx.pl (those are already checked). Use: autoplac.pl, gratka.pl (moto), sprzedajemy.pl, autoscout24.pl/.de, mobile.de (only if the buyer would realistically import), aaaauto.pl, carsmile/dealer used-car stock (Toyota Używane, Das WeltAuto, Renault Selection, Skoda Plus, BMW Premium Selection etc.), allegro.pl/lokalnie (only if the page opens normally), local dealer sites in Pomorskie.
+Open each candidate listing and check it is still active and really matches. Skip damaged cars, missing documents, scams, prices far below market.
+Reply with ONLY a JSON array of up to 15 best matches, best first, no other text:
+[{"title":"<make model version>","price":<zl>,"year":<year>,"mileage":<km>,"fuel":"<fuel>","gearbox":"<manual/automatic>","city":"<city>","site":"<site name>","url":"<direct https listing link>","image":"<https photo URL if shown, else null>"}]`;
+  const out = await runClaude(["-p", "--model", "sonnet", "--allowedTools", "WebSearch,WebFetch", "--max-turns", "50"], prompt, 1500000);
+  const m = String(out || "").match(/\[[\s\S]*\]/);
+  try { const a = m && JSON.parse(m[0]); return Array.isArray(a) ? a : null; } catch { return null; }
+}
 // Claude's picks: which of the recent Pepper deals are worth it for this buyer
 async function suggest(input) {
   if (!findClaude()) return null;
@@ -183,6 +230,8 @@ const window = {
     notify: async () => {},
     onWake: () => {},
     verdict,
+    carVerdict,
+    carSweep,
     priceSearch,
     suggest,
     resell,
@@ -204,7 +253,7 @@ const window = {
 };
 const ctx = vm.createContext(Object.assign(window, { window, console, Promise, Date, Math, JSON, Blob, URL, fetch,
   setTimeout, setInterval, clearTimeout, clearInterval }));
-for (const f of ["config.js", "db.js", "checker.js"]) vm.runInContext(fs.readFileSync(path.join(web, f), "utf8"), ctx, { filename: f });
+for (const f of ["config.js", "db.js", "checker.js", "auto/auto-checker.js"]) vm.runInContext(fs.readFileSync(path.join(web, f), "utf8"), ctx, { filename: f });
 // checker.js starts itself (first run after 8 s, then every 15 min) once we're logged in
 await window.DB.login(OKAZJE_EMAIL, OKAZJE_PASSWORD);
 log("Okazje home server started" + (findClaude() ? " (Claude verdicts on)" : " (no Claude: hits without verdicts)"));
