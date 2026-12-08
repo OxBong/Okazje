@@ -1,0 +1,23 @@
+# Applies supabase/auto.sql to the Supabase database whenever it changes on main (it is safe to run again).
+# Needs the repo secret SUPABASE_DB_URL: Supabase > Connect > Session pooler connection string, with your database password in it.
+name: Database update
+on:
+  push:
+    branches: [main]
+    paths: [supabase/auto.sql]
+  workflow_dispatch:
+concurrency: db-update
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run supabase/auto.sql
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB" ]; then echo "::warning::SUPABASE_DB_URL secret not set, run supabase/auto.sql by hand in the Supabase SQL Editor"; exit 0; fi
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/auto.sql
+          echo "Database updated"
