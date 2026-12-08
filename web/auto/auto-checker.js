@@ -28,6 +28,26 @@
     if (/benzyn|petrol|gasoline/.test(t)) return "petrol";
     return "other";
   }
+  function ccOf(e) {
+    if (e == null) return null; var t = String(e).replace(/cm3|cm³|ccm|cm\^3/gi, ""), n = parseFloat(t.replace(/\s|\u00a0/g, "").replace(",", "."));
+    if (!isFinite(n)) return null; if (n < 20) n *= 1000; return n >= 400 && n <= 9000 ? Math.round(n) : null;
+  }
+  function hpOf(p) {
+    if (p == null) return null; var t = String(p), n = parseFloat(t.replace(/\s|\u00a0/g, "").replace(",", "."));
+    if (!isFinite(n)) return null; if (/kw/i.test(t)) n *= 1.36; return n >= 20 && n <= 1500 ? Math.round(n) : null;
+  }
+  function bodyCode(b) {
+    var t = norm(b); if (!t) return null;
+    if (/kombi|combi|estate|wagon|touring|variant|avant|sportstourer/.test(t)) return "kombi";
+    if (/suv|terenow|crossover|off.?road|4x4/.test(t)) return "suv";
+    if (/cabrio|kabriolet|convertible|roadster|spider/.test(t)) return "cabrio";
+    if (/coupe/.test(t)) return "coupe";
+    if (/minivan|mpv|van|bus/.test(t)) return "minivan";
+    if (/pick.?up/.test(t)) return "pickup";
+    if (/sedan|limuzyn|saloon/.test(t)) return "sedan";
+    if (/hatch|kompakt|compact|city|miejsk|small|mini/.test(t)) return "hatchback";
+    return null;
+  }
   function gearCode(g) { var t = norm(g); return /autom/.test(t) ? "automatic" : /manual/.test(t) ? "manual" : null; }
   function regionName(r) { var t = String(r || "").toLowerCase().trim(); return Q.REGIONS.indexOf(t) >= 0 ? t : (Q.REGIONS.find(function (x) { return norm(x) === norm(t); }) || null); }
 
@@ -103,7 +123,7 @@
       region: loc.region ? (loc.region.name || loc.region) : loc.addressRegion || null, make: pick(pr, /^make$/), model: pick(pr, /^model$/),
       year: num(pick(pr, /^(year|rok|vehiclemodeldate)/)), mileage: num(pick(pr, /mil(e)?age|przebieg/)),
       fuel: pick(pr, /fuel|petrol|paliwo/), gearbox: pick(pr, /gearbox|transmission|skrzynia/),
-      engine: pick(pr, /engine_capacity|enginesize|pojemnosc/), power: pick(pr, /engine_power|power|moc/),
+      engine: pick(pr, /engine_capacity|enginesize|pojemnosc/), power: pick(pr, /engine_power|power|moc/), body: pick(pr, /body|nadwozie/) || (typeof o.bodyType === "string" ? o.bodyType : null),
       image: typeof th === "string" ? th : null, desc: String(o.shortDescription || o.description || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600)
     };
   }
@@ -167,7 +187,8 @@
   // ---- one car -> one row in "cars" ----
   function row(c) {
     var r = { user_id: window.DB.uid, key: c.id, src: c.src, title: String(c.title).slice(0, 160), make: c.make || null, model: c.model || null,
-      price: num(c.price), year: num(c.year), mileage: num(c.mileage), fuel: fuelCode(c.fuel), gearbox: gearCode(c.gearbox), body: c.body || null,
+      price: num(c.price), year: num(c.year), mileage: num(c.mileage), fuel: fuelCode(c.fuel), gearbox: gearCode(c.gearbox), body: bodyCode(c.body),
+      engine_cc: ccOf(c.engine), power_hp: hpOf(c.power),
       engine: c.engine ? String(c.engine).slice(0, 30) : null, power: c.power ? String(c.power).slice(0, 30) : null,
       city: c.city || null, region: regionName(c.region), url: c.url, image: c.image || null, last_seen: nowIso() };
     if (c.specs) r.specs = c.specs;

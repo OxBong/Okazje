@@ -1,0 +1,27 @@
+// Popular makes and models in Poland (for the make/model picker). Anything else: type it in the box below the picker.
+window.AUTO_MODELS = {
+  "Audi": ["A1", "A3", "A4", "A5", "A6", "A8", "Q2", "Q3", "Q5", "Q7", "TT", "e-tron"],
+  "BMW": ["Seria 1", "Seria 2", "Seria 3", "Seria 4", "Seria 5", "Seria 7", "X1", "X3", "X5", "X6", "i3"],
+  "Citroën": ["C1", "C3", "C4", "C5", "C4 Picasso", "Berlingo", "C3 Aircross", "C5 Aircross"],
+  "Dacia": ["Sandero", "Logan", "Duster", "Jogger", "Spring"],
+  "Fiat": ["500", "Panda", "Punto", "Tipo", "Bravo", "Doblo", "500X", "Grande Panda"],
+  "Ford": ["Fiesta", "Focus", "Mondeo", "Kuga", "C-Max", "S-Max", "Galaxy", "Puma", "EcoSport", "Mustang"],
+  "Honda": ["Jazz", "Civic", "Accord", "CR-V", "HR-V"],
+  "Hyundai": ["i10", "i20", "i30", "i40", "Tucson", "Kona", "ix35", "Santa Fe"],
+  "Kia": ["Picanto", "Rio", "Ceed", "Sportage", "Niro", "Stonic", "Sorento", "Venga"],
+  "Mazda": ["2", "3", "6", "CX-3", "CX-5", "CX-30", "MX-5"],
+  "Mercedes-Benz": ["Klasa A", "Klasa B", "Klasa C", "Klasa E", "Klasa S", "CLA", "GLA", "GLC", "GLE", "Vito"],
+  "Mini": ["Cooper", "One", "Countryman", "Clubman"],
+  "Mitsubishi": ["Colt", "Lancer", "ASX", "Outlander", "Space Star"],
+  "Nissan": ["Micra", "Note", "Juke", "Qashqai", "X-Trail", "Leaf"],
+  "Opel": ["Corsa", "Astra", "Insignia", "Meriva", "Zafira", "Mokka", "Crossland", "Grandland", "Vectra"],
+  "Peugeot": ["107", "108", "206", "207", "208", "307", "308", "508", "2008", "3008", "5008", "Partner"],
+  "Renault": ["Clio", "Megane", "Captur", "Kadjar", "Scenic", "Twingo", "Laguna", "Talisman", "Arkana"],
+  "Seat": ["Ibiza", "Leon", "Arona", "Ateca", "Altea", "Toledo", "Alhambra"],
+  "Skoda": ["Citigo", "Fabia", "Rapid", "Octavia", "Superb", "Kamiq", "Karoq", "Kodiaq", "Scala", "Yeti", "Roomster"],
+  "Suzuki": ["Swift", "Vitara", "SX4", "Ignis", "Splash", "S-Cross", "Jimny"],
+  "Tesla": ["Model 3", "Model Y", "Model S", "Model X"],
+  "Toyota": ["Aygo", "Yaris", "Yaris Cross", "Auris", "Corolla", "Avensis", "C-HR", "RAV4", "Prius", "Verso", "Camry", "Land Cruiser"],
+  "Volkswagen": ["Up!", "Polo", "Golf", "Golf Plus", "Jetta", "Passat", "Arteon", "T-Roc", "T-Cross", "Tiguan", "Touran", "Sharan", "Touareg", "ID.3", "ID.4", "Caddy"],
+  "Volvo": ["V40", "V50", "V60", "V70", "V90", "S60", "S80", "XC40", "XC60", "XC90"]
+};

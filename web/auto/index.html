@@ -175,6 +175,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .descr { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: #cdd6e3; }
 .loading { color: var(--muted); font-size: 13px; }
 .car h3, .car .gal img { cursor: pointer; }
+.picked { display: flex; flex-wrap: wrap; gap: 6px; }
+.picked span { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: #cfe0ff; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 13px; font-weight: 600; }
+.picked button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; padding: 0 4px; }
+.pickrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 6px; }
+.pickrow select { padding: 8px 10px; font-size: 14px; }
+.resbar { display: flex; align-items: center; gap: 8px; }
 .err.vb { color: var(--bad); }
 </style></head>
 <body>
@@ -203,15 +209,27 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   <aside class="sheet filt"><details id="filtBox" open><summary class="fsum">Filters</summary>
     <div class="form">
       <label class="f s6"><span class="lab">Tab name</span><input id="fName" placeholder="New search"></label>
-      <label class="f s6"><span class="lab">Make / model (comma = or)</span><input id="fQ" placeholder="toyota yaris, honda jazz"></label>
+      <div class="f s6"><span class="lab">Make and model</span>
+        <div class="picked" id="fPicked"></div>
+        <div class="pickrow"><select id="fMake"></select><select id="fModel"></select><button class="btn small" id="fAdd" type="button">Add</button></div>
+        <input id="fQ" placeholder="Rare one? Type it: lancia ypsilon, saab 9-3"></div>
       <label class="f"><span class="lab">Price from</span><input id="fMin" type="number" inputmode="numeric" placeholder="zł"></label>
       <label class="f"><span class="lab">Price to</span><input id="fMax" type="number" inputmode="numeric" placeholder="zł"></label>
       <label class="f"><span class="lab">Year from</span><input id="fYearFrom" type="number" inputmode="numeric"></label>
       <label class="f"><span class="lab">Year to</span><input id="fYearTo" type="number" inputmode="numeric"></label>
-      <label class="f"><span class="lab">Max mileage</span><input id="fKm" type="number" inputmode="numeric" placeholder="km"></label>
+      <label class="f"><span class="lab">Mileage from</span><input id="fKmMin" type="number" inputmode="numeric" placeholder="km"></label>
+      <label class="f"><span class="lab">Mileage to</span><input id="fKm" type="number" inputmode="numeric" placeholder="km"></label>
+      <label class="f"><span class="lab">Power from (HP)</span><input id="fHpMin" type="number" inputmode="numeric"></label>
+      <label class="f"><span class="lab">Power to (HP)</span><input id="fHpMax" type="number" inputmode="numeric"></label>
+      <label class="f"><span class="lab">Engine from (cm³)</span><input id="fCcMin" type="number" inputmode="numeric" placeholder="1000"></label>
+      <label class="f"><span class="lab">Engine to (cm³)</span><input id="fCcMax" type="number" inputmode="numeric" placeholder="2000"></label>
+      <label class="f"><span class="lab">Listed</span><select id="fDays"><option value="0">Any time</option><option value="1">Last 24 h</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option></select></label>
       <label class="f"><span class="lab">Gearbox</span><select id="fGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
       <div class="f s6"><span class="lab">Fuel (none = any)</span><div class="checks" id="fFuel">
         <label><input type="checkbox" value="petrol">Petrol</label><label><input type="checkbox" value="lpg">Petrol + LPG</label><label><input type="checkbox" value="diesel">Diesel</label><label><input type="checkbox" value="hybrid">Hybrid</label><label><input type="checkbox" value="electric">Electric</label>
+      </div></div>
+      <div class="f s6"><span class="lab">Body (none = any; cars whose site doesn’t say are hidden when ticked)</span><div class="checks" id="fBody">
+        <label><input type="checkbox" value="hatchback">Hatchback</label><label><input type="checkbox" value="sedan">Sedan</label><label><input type="checkbox" value="kombi">Kombi</label><label><input type="checkbox" value="suv">SUV</label><label><input type="checkbox" value="minivan">Minivan</label><label><input type="checkbox" value="coupe">Coupé</label><label><input type="checkbox" value="cabrio">Cabrio</label><label><input type="checkbox" value="pickup">Pickup</label>
       </div></div>
       <div class="f s6"><span class="lab">Region (none = all Poland)</span><div class="checks" id="fRegion"></div></div>
       <div class="f s6"><span class="lab">Sites (none = all)</span><div class="checks" id="fSrc"><label><input type="checkbox" value="Otomoto">Otomoto</label><label><input type="checkbox" value="OLX">OLX</label><label><input type="checkbox" value="Autoplac">Autoplac</label><label><input type="checkbox" value="Gratka">Gratka</label><label><input type="checkbox" value="Sprzedajemy">Sprzedajemy</label><label><input type="checkbox" value="AutoScout24">AutoScout24</label></div></div>
@@ -222,7 +240,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     </div></details>
   </aside>
   <section class="res">
-    <div class="bar"><span class="checked" id="count"></span>
+    <div class="bar"><div class="resbar"><span class="checked" id="count"></span><button class="btn small" id="refresh" title="Load the newest data">↻ Refresh</button></div>
       <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option></select></div>
     <div class="grid" id="grid"></div>
     <button class="btn more" id="more" hidden>Show more</button>
@@ -281,6 +299,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <script src="../config.js"></script>
 <script src="../db.js"></script>
 <script src="query.js"></script>
+<script src="models.js"></script>
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
@@ -316,7 +335,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function open(t) {
     cur = t; localStorage.autoTab = t.id; drawTabs();
     var f = t.f;
-    $("fName").value = t.name || ""; $("fQ").value = f.q || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
+    if (!f.picked && f.q && !f.qText) { f.qText = f.q; f.picked = []; }
+    picked = (f.picked || []).slice(); drawPicked();
+    $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fDays").value = String(f.days || 0);
+    $("fBody").querySelectorAll("input").forEach(function (i) { i.checked = (f.bodies || []).indexOf(i.value) >= 0; });
+    $("fName").value = t.name || ""; $("fQ").value = f.qText || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
     $("fYearFrom").value = f.yearFrom || ""; $("fYearTo").value = f.yearTo || ""; $("fKm").value = f.kmMax || ""; $("fGear").value = f.gearbox || "any";
     $("fAvoid").value = f.avoid || ""; $("fWant").value = t.want || ""; $("fAuto").checked = !!t.auto; $("fNotify").checked = !!t.notify;
     $("fFuel").querySelectorAll("input").forEach(function (i) { i.checked = (f.fuels || []).indexOf(i.value) >= 0; });
@@ -328,12 +351,35 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function readForm() {
     var t = cur;
     t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
-    t.f = { q: $("fQ").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
+    var qText = $("fQ").value.trim();
+    t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"),
+      days: +$("fDays").value || null, bodies: [].map.call($("fBody").querySelectorAll("input:checked"), function (i) { return i.value; }), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: [].map.call($("fFuel").querySelectorAll("input:checked"), function (i) { return i.value; }),
       src: [].map.call($("fSrc").querySelectorAll("input:checked"), function (i) { return i.value; }),
       regions: [].map.call($("fRegion").querySelectorAll("input:checked"), function (i) { return i.value; }), avoid: $("fAvoid").value.trim() };
     drawTabs(); saveTabs();
   }
+  // ---- make / model picker ----
+  var picked = [], M = window.AUTO_MODELS || {};
+  function drawPicked() { $("fPicked").innerHTML = picked.map(function (p, i) { return '<span>' + esc(p) + '<button type="button" data-i="' + i + '" aria-label="Remove">×</button></span>'; }).join(""); }
+  function fillModels() {
+    var mk = $("fMake").value, list = M[mk] || [];
+    $("fModel").innerHTML = '<option value="">Any model</option>' + list.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("");
+    $("fModel").disabled = !mk;
+  }
+  $("fMake").innerHTML = '<option value="">Make…</option>' + Object.keys(M).map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("");
+  fillModels();
+  $("fMake").onchange = fillModels;
+  $("fAdd").onclick = function () {
+    var mk = $("fMake").value; if (!mk) return toast("Pick a make first");
+    var label = (mk === "Mercedes-Benz" ? "Mercedes" : mk) + ($("fModel").value ? " " + $("fModel").value.replace(/^Klasa /, "").replace(/^Seria /, "") : "");
+    label = label.replace("Citroën", "Citroen");
+    if (picked.indexOf(label) < 0) picked.push(label);
+    drawPicked(); $("fMake").value = ""; fillModels(); readForm(); search(true);
+  };
+  $("fPicked").onclick = function (e) { var i = e.target.dataset.i; if (i == null) return; picked.splice(+i, 1); drawPicked(); readForm(); search(true); };
+  $("refresh").onclick = function () { status(); search(true); toast("Refreshed"); };
+
   var searchT = null;
   document.querySelector(".filt").addEventListener("input", function () { readForm(); clearTimeout(searchT); searchT = setTimeout(function () { search(true); }, 450); });
   $("sort").onchange = function () { search(true); };

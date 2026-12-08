@@ -12,6 +12,8 @@ create table if not exists cars (
   primary key (user_id, key)
 );
 alter table cars add column if not exists specs jsonb;   -- added 2026-12-08 (full details of a car)
+alter table cars add column if not exists power_hp int;  -- added 2026-12-08 (filters)
+alter table cars add column if not exists engine_cc int;
 create index if not exists cars_seen on cars (user_id, last_seen);
 create index if not exists cars_first on cars (user_id, first_seen desc);
 create index if not exists cars_price on cars (user_id, price);
