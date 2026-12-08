@@ -71,3 +71,13 @@ create or replace function cars_cleanup() returns void language sql security inv
   delete from car_jobs where user_id = auth.uid() and created_at < now() - interval '1 day';
 $$;
 grant execute on function cars_cleanup() to authenticated;
+
+-- Sharing: other accounts see the car feed of the account whose home server crawls (read only, through a view;
+-- the owner keeps reading "cars" directly, so its indexes stay fast). The feed owner is the account with the most cars.
+create table if not exists car_feed (owner uuid primary key references auth.users on delete cascade);
+alter table car_feed enable row level security;
+insert into car_feed select user_id from cars where not exists (select 1 from car_feed) group by user_id order by count(*) desc limit 1;
+drop view if exists cars_shared;
+create view cars_shared as select * from cars where user_id = (select owner from car_feed limit 1);
+revoke all on cars_shared from anon, authenticated;
+grant select on cars_shared to authenticated;

@@ -304,7 +304,26 @@
   }
 
   // The page (desktop app) uses the same readers to open a listing itself; everything below runs only on the server
-  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect, fuelUse: fuelUse, vinInfo: vinInfo };
+  // For AI verdicts made in the desktop app (other users, their own Claude / ChatGPT / Gemini): same facts + prompt as the server
+  function carHit(car, L) {
+    var hit = { name: car.title + (car.year ? " (" + car.year + ")" : ""), price: car.price, city: car.city, url: car.url, year: car.year, mileage: car.mileage,
+      fuel: car.fuel, gearbox: car.gearbox, engine: car.engine, power: car.power, body: car.body, photos: car.photos || [], fullDesc: car.descr || "", flags: car.flags || [] };
+    if (L && Q) hit.fullDesc = "IMPORT: this car is in " + Q.ABROAD[L.country] + " (price converted to zł). Registered in Poland it costs about " + L.total + " zł (akcyza " + L.excise + ", transport " + L.transport + ", fees " + L.fees + "). Judge it on that total vs Polish prices, and mention import risks (history, mileage records, docs).\n\n" + hit.fullDesc;
+    return hit;
+  }
+  function carPrompt(hit, criteria, lang) {
+    var facts = [hit.year && "year " + hit.year, hit.mileage && hit.mileage + " km", hit.fuel, hit.gearbox, hit.engine && "engine " + hit.engine, hit.power && "power " + hit.power, hit.body].filter(Boolean).join(", ");
+    var pl = lang === "pl";
+    return "You are an experienced used-car inspector helping a buyer in Poland. Plain text, " + (pl ? "Polish (but keep the first word BUY, MAYBE or SKIP and the headers \"Details:\" and \"Ask the seller:\" in English)" : "English") + ", no markdown except \"- \" bullets. Don't claim a defect you can't clearly see; say \"looks like\" when unsure.\n" +
+      "Answer in exactly this shape:\n" +
+      "Line 1: BUY, MAYBE or SKIP, then one short sentence why (max 200 characters). If MAYBE but the buyer should look at it now (rare, strong deal), start with \"MAYBE (worth a look)\".\n" +
+      "Blank line, then \"Details:\" and 4-8 short lines starting with \"- \": price vs typical Polish market price for this model, year, mileage and engine; known weak points of this engine/gearbox/model year; what each photo shows (say photo numbers: rust, paint or panel-gap differences, dents, tyres, interior wear vs the mileage, dashboard warning lights, odometer matching the stated mileage, stock or mismatched photos); red flags (import without docs, \"anglik\", too cheap = scam, deposit requests, damaged, no service history, mileage that looks rolled back); and a fair offer price in zl.\n" +
+      "If anything suggests damage or repairs the seller doesn't admit (listing says accident-free but photos or text say otherwise, repainted panels, uneven gaps, airbag light, salvage import), make the first Details line \"- 🚩 RED FLAG: \" plus what and why (say \"might be\" when it's only from a photo).\n" +
+      "Blank line, then \"Ask the seller:\" and one short message in Polish starting \"Dzień dobry,\" asking only what the listing doesn't answer, always including the VIN, registration number and first registration date (to check on historiapojazdu.gov.pl). No price offer in it.\n" +
+      "Buyer wants: " + criteria + "\nListing: " + hit.name + "\nPrice: " + hit.price + " zl" + (hit.city ? " in " + hit.city : "") + "\nFacts: " + (facts || "see description") +
+      "\nDescription: " + String(hit.fullDesc || "").slice(0, 6000) + "\nAutomatic checks flagged: " + ((hit.flags || []).join("; ") || "nothing") + "\nLink: " + hit.url + "\n";
+  }
+  window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect, fuelUse: fuelUse, vinInfo: vinInfo, carHit: carHit, carPrompt: carPrompt };
   if (!B || B.platform !== "server") return;
 
   // ---- one car -> one row in "cars" ----
