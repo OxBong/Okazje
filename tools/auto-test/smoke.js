@@ -22,6 +22,13 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   const pg = await ctx.newPage(), errs = []; pg.on("pageerror", (e) => errs.push(e.message));
   await pg.goto("http://x/auto/index.html"); await pg.waitForTimeout(1500);
   ok("4 cars shown", (await pg.locator(".car").count()) === 4);
+  await pg.fill("#fKm", "200000"); await pg.waitForTimeout(700);
+  ok("mileage shows 200.000", (await pg.evaluate(() => document.getElementById("fKm").getAttribute("value") || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get.call(document.getElementById("fKm")))) === "200.000"
+    && await pg.evaluate(() => window.__saved.autoTabs[0].f.kmMax === 200000));
+  await pg.fill("#fKm", ""); await pg.fill("#fHpMin", "155"); await pg.locator("#fHpMin + .sp button").first().click(); await pg.waitForTimeout(700);
+  await pg.fill("#fMin", "31500"); await pg.focus("#fMin"); await pg.keyboard.press("ArrowUp"); await pg.waitForTimeout(700);
+  ok("arrows step by 10 HP / 1.000 zł", await pg.evaluate(() => { var f = window.__saved.autoTabs[0].f; return f.powerMin === 160 && f.min === 32000; }));
+  await pg.fill("#fHpMin", ""); await pg.fill("#fMin", ""); await pg.waitForTimeout(700);
   await pg.selectOption("#fMake", "BMW"); await pg.click("#fBlock"); await pg.waitForTimeout(700);
   ok("block a make", await pg.evaluate(() => { var t = (window.__saved.autoTabs || [])[0]; return t && t.f.blocked && t.f.blocked[0] === "BMW" && !/BMW/.test(t.f.q); }) && (await pg.locator("#fPicked span.no").count()) === 1);
   await pg.locator("#fPicked span.no").click(); await pg.waitForTimeout(700);
