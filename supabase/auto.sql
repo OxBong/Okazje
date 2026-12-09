@@ -277,6 +277,7 @@ begin
   end if;
   if tg_op = 'UPDATE' then new.fresh := coalesce(old.fresh, new.fresh); end if;   -- "found on a newest page" is decided once
   new.descr := car_slim_descr(new.descr); new.specs := car_slim_specs(new.specs);
+  if new.flags = '[]'::jsonb then new.flags := null; end if;   -- no red flag = null (the page's "hide red-flagged" filter is flags is null)
   if jsonb_typeof(new.photos) = 'array' and jsonb_array_length(new.photos) > 8 then new.photos := (select jsonb_agg(v) from (select v from jsonb_array_elements(new.photos) with ordinality e(v, i) order by i limit 8) x); end if;
   return new;
 end $$;
@@ -494,3 +495,12 @@ drop view if exists cars_shared;
 create view cars_shared as select * from cars where user_id = (select owner from car_feed limit 1);
 revoke all on cars_shared from anon, authenticated;
 grant select on cars_shared to authenticated;
+-- no red flag = null (the trigger keeps it so; old rows in skip-locked batches from the Database update workflow)
+create or replace function car_flags_batch(lim int default 10000) returns int language plpgsql as $$
+declare cnt int;
+begin
+  with l as (select key, user_id from cars where flags = '[]'::jsonb limit lim for update skip locked),
+  u as (update cars c set flags = null from l where c.user_id = l.user_id and c.key = l.key returning 1)
+  select count(*) into cnt from u; return cnt;
+end $$;
+revoke all on function car_flags_batch(int) from public, anon, authenticated;

@@ -2,7 +2,7 @@
 (function(){
   var CARS=[1,2,3,4].map(function(i){return {key:"otomoto:"+i,src:"Otomoto",title:"Skoda Octavia "+i+" 1.6 TDI",price:30000+i*1000,year:2015,mileage:150000,fuel:"diesel",url:"https://www.otomoto.pl/oferta/x"+i,image:"",first_seen:new Date().toISOString(),last_seen:new Date().toISOString(),cond:"used",region:"pomorskie",city:"Gdynia",
     seg:"skoda octavia",fair:33000,deal:i===1?-12:i===2?10:0,deal_n:40,lat:54.35,lon:18.65,geo_q:1,fresh:true,relist:i===3?{at:"2026-11-20",price:35000,km:190000,src:"OLX",via:"match"}:null,mileage:150000};});
-  var S={autoArchive:{url:"http://arch.test",k:"t"},autoCrawl:{src:{}},autoTabs:[{id:"t1",name:"Main",f:{},created:"2026-01-01"}]};
+  var S={autoArchive:{url:"http://arch.test",k:"t"},autoCrawl:{src:{}},autoTabs:[{id:"t1",name:"Main",f:{showFlagged:true},created:"2026-01-01"}]};
   function q(t){var rows=t==="cars"||t==="cars_shared"?CARS.slice():[],single=false,p={
     select:function(){return P},eq:function(k,v){rows=rows.filter(function(r){return r[k]===undefined||r[k]===v});return P},maybeSingle:function(){single=true;return P},single:function(){single=true;return P},
     then:function(a,b){return Promise.resolve(single?{data:rows[0]||null}:{data:rows,count:rows.length}).then(a,b)}};

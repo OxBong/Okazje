@@ -269,6 +269,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         <div class="pickrow"><select id="fMake"></select><select id="fModel"></select><button class="btn small" id="fAdd" type="button">Add</button><button class="btn small" id="fBlock" type="button" title="Never show this make/model">Block</button></div>
         <input id="fQ" placeholder="Rare one? Type it: lancia ypsilon, saab 9-3"></div>
       <label class="f s6"><span class="lab">Where the car is</span><select id="fMarket"><option value="pl">Poland</option><option value="all">Poland + abroad</option><option value="abroad">Abroad (import to Poland)</option><option value="DE">Germany</option><option value="AT">Austria</option><option value="NL">Netherlands</option><option value="BE">Belgium</option></select></label>
+      <label class="f s6 toggle" title="Cars with a 🚩 red flag (rolled-back mileage, damage hints, relisted, odd numbers…) are hidden unless this is on">Show red-flagged cars 🚩<input type="checkbox" id="fFlagged"></label>
       <label class="f"><span class="lab">Price from</span><input id="fMin" type="number" inputmode="numeric" placeholder="zł"></label>
       <label class="f"><span class="lab">Price to</span><input id="fMax" type="number" inputmode="numeric" placeholder="zł"></label>
       <label class="f"><span class="lab">Year from</span><input id="fYearFrom" type="number" inputmode="numeric"></label>
@@ -480,7 +481,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     triSet("fFuel", f.fuels, (f.not || {}).fuel);
     triSet("fCond", f.conds, (f.not || {}).cond);
     triSet("fSrc", f.src, (f.not || {}).src);
-    $("fMarket").value = f.market || "pl";
+    $("fMarket").value = f.market || "pl"; $("fFlagged").checked = !!f.showFlagged;
     triSet("fRegion", f.regions, (f.not || {}).region);
     search(true);
   }
@@ -536,7 +537,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       days: +$("fDays").value || null, distKm: n("fDist"), near: n("fDist") ? { lat: home.lat, lon: home.lon, name: home.name } : null, dealMax: $("fDeal").value === "" ? null : +$("fDeal").value, bodies: tri("fBody", "in"), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: tri("fFuel", "in"),
       conds: tri("fCond", "in"),
-      src: tri("fSrc", "in"), market: $("fMarket").value,
+      src: tri("fSrc", "in"), market: $("fMarket").value, showFlagged: $("fFlagged").checked,
       regions: tri("fRegion", "in"), avoid: $("fAvoid").value.trim(),
       not: { body: tri("fBody", "out"), fuel: tri("fFuel", "out"), cond: tri("fCond", "out"), src: tri("fSrc", "out"), region: tri("fRegion", "out") } };
     drawTabs(); saveTabs();
@@ -878,8 +879,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   try { hidden = JSON.parse(localStorage.autoHidden || "{}"); } catch (e) { hidden = {}; }
   function saveHidden() { localStorage.autoHidden = JSON.stringify(hidden); DB.setSetting("autoHidden", Object.keys(hidden).slice(-3000)).catch(function () {}); }
   // Does the car still fit the tab's condition filter? (damage often shows up only in the description, read later)
+  function flaggedOut(c) { return !((cur && cur.f) || {}).showFlagged && redFlags(c).length > 0; }   // red-flagged cars show only when asked
   function fits(c) {   // condition not read yet: judge it from the title and the site's details we have
     var f = (cur && cur.f) || {}, cs = f.conds, no = (f.not && f.not.cond) || [];
+    if (flaggedOut(c)) return false;
     if ((!cs || !cs.length) && !no.length) return true;
     var cd = c.cond || (window.AutoParse && !c.descr ? window.AutoParse.inspect(c).cond : null) || "used";
     return (!cs || !cs.length || cs.indexOf(cd) >= 0) && no.indexOf(cd) < 0;
@@ -1068,7 +1071,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (c.price_was && c.price_was !== c.price ? '<div class="hint">Price changed ' + ago(c.price_at) + ': was ' + zl(c.price_was) + '</div>' : "") + landedLine(c) + fuelLine(c, true) +
       (tags.length || c.cond ? '<div class="tags">' + dealTag(c) + condTag(c) + flagTag(c) + distTag(c) + relistTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
-      (!fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
+      (flaggedOut(c) ? '<div class="flags"><div>This car has a red flag, so this tab hides it (turn on “Show red-flagged cars” to keep such cars).</div></div>' : !fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
       '<section class="sheet"><h3>Price history and what to offer</h3><div id="mkHist" class="hist"><span class="loading">Loading the market memory…</span></div></section>' +
