@@ -7,6 +7,8 @@
     "Belgium": "Belgia", "Best price, mileage, year and power are in green. Click a car for everything about it. The Excel file has the photos, all the details, and cost columns (tax, insurance, fuel, first-year total) you can edit.":
       "Najlepsza cena, przebieg, rocznik i moc są na zielono. Kliknij auto, aby zobaczyć wszystko o nim. Plik Excel ma zdjęcia, wszystkie szczegóły i kolumny kosztów (podatek, ubezpieczenie, paliwo, suma za pierwszy rok) do edycji.",
     "Body (none = any; cars whose site doesn’t say are hidden when ticked)": "Nadwozie (puste = dowolne; auta bez tej informacji są ukryte po zaznaczeniu)",
+    "Open": "Otwórz", "Open in new tab": "Otwórz w nowej karcie", "Open in new window": "Otwórz w nowym oknie", "Copy link": "Kopiuj link", "★ Unselect": "★ Odznacz",
+    "Opened in a new tab": "Otwarto w nowej karcie", "× Close window": "× Zamknij okno", "× Close tab": "× Zamknij kartę", "This car isn\u2019t in the list any more": "Tego auta nie ma już na liście",
     "Car database": "Baza aut", "Cheapest": "Najtańsze", "Check for updates": "Sprawdź aktualizacje", "Check now": "Sprawdź teraz", "Claude checks new matches": "Claude sprawdza nowe auta",
     "Claude runs on your home server with your Claude account.": "Claude działa na Twoim serwerze domowym z Twoim kontem Claude.", "Claude verdicts": "Oceny Claude", "Clear all": "Wyczyść wszystko",
     "Condition (none = any)": "Stan (puste = dowolny)", "Coupé": "Coupé", "Damaged": "Uszkodzony", "Description": "Opis", "Diesel": "Diesel", "Electric": "Elektryczny",
