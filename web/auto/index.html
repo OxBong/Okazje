@@ -613,8 +613,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     else if (so === "deal" && !noMarket) q = q.not("deal", "is", null).order("deal").order("first_seen", { ascending: false });
     else q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
     if (reset) $("count").textContent = "Searching…";
+    else { $("more").disabled = true; $("more").textContent = "Loading…"; }
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
+      $("more").disabled = false; $("more").textContent = "Show more";
       if (my !== seq) return;
+      if (r.error && !reset && !/price_was|price_at|deal|fair|lat|lon|relist|fresh|l100/.test(r.error.message || "")) { page--; return toast("Couldn’t load more: " + r.error.message); }
       if (r.error && !oldDb && /price_was|price_at/.test(r.error.message || "")) { oldDb = true; return search(reset); }   // columns not added yet
       if (r.error && !noMarket && /deal|fair|lat|lon|relist|fresh/.test(r.error.message || "")) { noMarket = true; return search(reset); }   // market columns not added yet
       if (r.error && !noFuel && /l100/.test(r.error.message || "")) { noFuel = true; toast("Fuel use needs a database update: run supabase/auto.sql once in Supabase"); return search(reset); }
@@ -631,7 +634,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (want.length) sb.rpc("car_want_details", { keys: want }).then(function () {}, function () {});
     });
   }
-  $("more").onclick = function () { page++; search(false); };
+  $("more").onclick = function () { if ($("more").disabled) return; page++; search(false); };
   function loadVerdicts(keys) {
     if (!keys.length) return Promise.resolve();
     return sb.from("car_verdicts").select("key,verdict,analysis").eq("tab", cur.id).in("key", keys).then(function (r) {
@@ -639,9 +642,23 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     });
   }
   function kind(v) { return /^BUY/.test(v) ? "buy" : /^MAYBE/.test(v) ? "maybe" : /^SKIP/.test(v) ? "skip" : "wait"; }
+  // only cards that changed are rebuilt (Show more, a new verdict): photos don't reload and big lists stay smooth
   function draw() {
     cars = cars.filter(fits);
-    $("grid").innerHTML = cars.length ? cars.map(card).join("") : '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>';
+    var g = $("grid");
+    if (!cars.length) { g.innerHTML = '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>'; fillPhotos(); return; }
+    var have = {};
+    Array.prototype.slice.call(g.children).forEach(function (el) { if (el._h && el.dataset.key) have[el.dataset.key] = el; else el.remove(); });
+    var prev = null;
+    cars.forEach(function (c) {
+      var h = card(c), el = have[c.key];
+      if (!el || el._h !== h) { var t = document.createElement("div"); t.innerHTML = h; var nel = t.firstElementChild; nel._h = h; if (el) el.replaceWith(nel); el = nel; }
+      delete have[c.key];
+      var want = prev ? prev.nextElementSibling : g.firstElementChild;
+      if (want !== el) g.insertBefore(el, want);
+      prev = el;
+    });
+    Object.keys(have).forEach(function (k) { have[k].remove(); });
     fillPhotos();
   }
   // Desktop app: cars saved without a photo get one from their listing page (a few at a time, saved for everyone)
