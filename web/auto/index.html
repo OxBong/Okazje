@@ -26,6 +26,11 @@ h1, h2, h3 { margin: 0; letter-spacing: -0.02em; text-wrap: balance; }
 .login p { color: var(--muted); margin: 0; }
 .err { color: var(--bad); font-size: 13px; min-height: 18px; }
 input, select, textarea { font-size: 16px; background: var(--soft); border: 1px solid transparent; border-radius: 12px; padding: 10px 12px; width: 100%; }
+.nf { position: relative; display: block; }
+.nf input { padding-right: 34px; }
+.nf .sp { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; flex-direction: column; gap: 2px; }
+.nf .sp button { flex: 1; width: 26px; border: 0; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; padding: 0; }
+.nf .sp button:hover { color: var(--text, #fff); background: var(--accent-soft); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 textarea { resize: vertical; min-height: 64px; }
 .btn { border: 0; background: var(--soft); padding: 10px 16px; border-radius: 12px; cursor: pointer; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
@@ -478,6 +483,36 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     triSet("fRegion", f.regions, (f.not || {}).region);
     search(true);
   }
+  // ---- number fields: 200.000 with dots, ▲▼ (and arrow keys) step by a sensible amount; .value still reads plain digits ----
+  var NUMF = { fMin: [1000, 1], fMax: [1000, 1], fYearFrom: [1, 0, 2015], fYearTo: [1, 0, new Date().getFullYear()], fKmMin: [10000, 1], fKm: [10000, 1],
+    fHpMin: [10, 0], fHpMax: [10, 0], fCcMin: [100, 1, 1000], fCcMax: [100, 1, 2000], fDist: [10, 0], cMax: [5000, 1], clPerDay: [10, 0],
+    iDE: [100, 1], iAT: [100, 1], iNL: [100, 1], iBE: [100, 1], iFees: [50, 1] };
+  var VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+  function fmtNum(v, sep) { var d = String(v == null ? "" : v).replace(/\D/g, "").replace(/^0+(?=\d)/, ""); return sep ? d.replace(/\B(?=(\d{3})+(?!\d))/g, ".") : d; }
+  Object.keys(NUMF).forEach(function (id) {
+    var el = $(id); if (!el) return;
+    var st = NUMF[id][0], sep = NUMF[id][1], start = NUMF[id][2];
+    el.type = "text"; el.setAttribute("inputmode", "numeric"); el.autocomplete = "off";
+    Object.defineProperty(el, "value", { configurable: true, get: function () { return VAL.get.call(this).replace(/\D/g, ""); }, set: function (v) { VAL.set.call(this, fmtNum(v, sep)); } });
+    el.addEventListener("input", function () {   // keep the dots while typing, cursor stays after the same digit
+      var raw = VAL.get.call(el), at = raw.slice(0, el.selectionStart || 0).replace(/\D/g, "").length, f = fmtNum(raw, sep);
+      if (f === raw) return;
+      VAL.set.call(el, f); var i = 0, c = 0; while (i < f.length && c < at) { if (/\d/.test(f[i])) c++; i++; } el.setSelectionRange(i, i);
+    });
+    function bump(dir) {
+      var v = el.value === "" ? null : +el.value, nv;
+      if (v == null) nv = start || (dir > 0 ? st : 0);
+      else nv = dir > 0 ? Math.floor(v / st) * st + st : Math.ceil(v / st) * st - st;
+      el.value = nv > 0 ? nv : ""; el.dispatchEvent(new Event("input", { bubbles: true })); el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    el.addEventListener("keydown", function (e) { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); bump(e.key === "ArrowUp" ? 1 : -1); } });
+    var w = document.createElement("span"); w.className = "nf"; el.parentNode.insertBefore(w, el); w.appendChild(el);
+    var sp = document.createElement("span"); sp.className = "sp";
+    sp.innerHTML = '<button type="button" tabindex="-1" aria-label="Up">▲</button><button type="button" tabindex="-1" aria-label="Down">▼</button>';
+    sp.onclick = function (e) { var b = e.target.closest("button"); if (!b) return; e.preventDefault(); bump(b === sp.firstChild ? 1 : -1); };
+    sp.title = "±" + fmtNum(st, 1);
+    w.appendChild(sp);
+  });
   // ---- filter form: tri-state chips, readForm() -> tab.f (Q.apply in query.js turns it into the DB query) ----
   function n(id) { var v = parseInt($(id).value, 10); return v > 0 ? v : null; }
   // Filter chips have 3 states: click once = only these (✓), twice = never these (red, crossed out), third time = off
