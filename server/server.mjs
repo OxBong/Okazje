@@ -233,7 +233,7 @@ const window = {
       try {
         const r = await fetch(url, { method: opts.method || "GET", body: opts.body, signal: ctrl.signal,
           headers: Object.assign({ "User-Agent": UA, "Accept-Language": "pl-PL,pl;q=0.9" }, opts.headers || {}) });
-        const res = { status: r.status, text: await r.text() };
+        const res = { status: r.status, text: await r.text(), url: r.url };   // url: where redirects ended (gone listings send you to search)
         // Some sites (e.g. OLX's API) refuse plain Node requests: load the same URL in the real browser instead
         if (res.status === 403 && (!opts.method || opts.method === "GET")) return await browserGet(url).catch(() => res);
         return res;

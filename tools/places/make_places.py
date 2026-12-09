@@ -5,7 +5,9 @@ REG = {"72": "dolnośląskie", "73": "kujawsko-pomorskie", "74": "łódzkie", "7
        "78": "mazowieckie", "79": "opolskie", "80": "podkarpackie", "81": "podlaskie", "82": "pomorskie", "83": "śląskie",
        "84": "świętokrzyskie", "85": "warmińsko-mazurskie", "86": "wielkopolskie", "87": "zachodniopomorskie"}
 ALIAS = {"Warsaw": "Warszawa"}
-def norm(s): return s.lower().translate(str.maketrans("ąćęłńóśźż", "acelnoszz")).strip()
+import re
+# same as SQL car_norm(): lower case, Polish/German letters to plain, anything else between words -> one space
+def norm(s): return re.sub(r"[^a-z0-9]+", " ", s.lower().translate(str.maketrans("ąćęłńóśźżäöüéèëšžčřýáíúů", "acelnoszzaoueeeszcryaiuu"))).strip()
 rows = {}
 for c in json.load(open(sys.argv[1])):
     if c.get("country") != "PL" or c.get("admin1") not in REG: continue

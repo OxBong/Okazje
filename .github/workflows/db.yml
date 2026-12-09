@@ -4,7 +4,7 @@ name: Database update
 on:
   push:
     branches: [main]
-    paths: [supabase/auto.sql]
+    paths: [supabase/auto.sql, supabase/places.csv]
   workflow_dispatch:
 concurrency: db-update
 jobs:
@@ -20,4 +20,8 @@ jobs:
           if [ -z "$DB" ]; then echo "::warning::SUPABASE_DB_URL secret not set, run supabase/auto.sql by hand in the Supabase SQL Editor"; exit 0; fi
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/auto.sql
+          # towns with coordinates (distance filter), then fill in where every car is
+          psql "$DB" -v ON_ERROR_STOP=1 -q -c "truncate car_places" -c "\\copy car_places from 'supabase/places.csv' csv header"
+          psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "select 'cars placed: ' || car_geo_backfill()"
+          psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "set statement_timeout = 0" -c "select car_market_refresh()"
           echo "Database updated"

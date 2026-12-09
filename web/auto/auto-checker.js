@@ -342,11 +342,11 @@
     r.l100_listed = fuelUse({ fuel: r.fuel, specs: c.specs, desc: c.desc });
     return r;
   }
-  var OLD_COLS = ["key,price,price_was,price_at,cond,flags,l100_listed", "key,price,price_was,price_at,cond,flags", "key,price"], oldCols = 0, noPriceCols = false, RANK = { new: 1, used: 1, repaired: 2, damaged: 3 };
-  async function save(cars) {
+  var OLD_COLS = ["key,price,price_was,price_at,cond,flags,l100_listed", "key,price,price_was,price_at,cond,flags", "key,price"], oldCols = 0, noPriceCols = false, noFresh = false, RANK = { new: 1, used: 1, repaired: 2, damaged: 3 };
+  async function save(cars, fresh) {
     var byKey = {};   // a page can list the same car twice (promoted + normal): one row per car
     cars.forEach(function (c) { if (c && c.price && c.url && c.title) byKey[c.id] = c; });
-    var rows = Object.keys(byKey).map(function (k) { return row(byKey[k]); });
+    var rows = Object.keys(byKey).map(function (k) { var r = row(byKey[k]); if (!noFresh) r.fresh = !!fresh; return r; });
     if (!rows.length) return 0;
     var keys = rows.map(function (r) { return r.key; });
     var old;   // older databases miss newer columns: fall back step by step
@@ -368,6 +368,7 @@
     });
     rows.forEach(function (r) { var o = known[r.key]; if ("l100_listed" in r && r.l100_listed == null && o && o.l100_listed != null) r.l100_listed = o.l100_listed; });
     var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
+    if (up.error && /fresh/.test(up.error.message || "")) { noFresh = true; rows.forEach(function (r) { delete r.fresh; }); up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" }); }
     if (up.error && /cond|flags|price_was|price_at|column/.test(up.error.message || "")) {   // newer columns not added yet (supabase/auto.sql): save without them
       rows.forEach(function (r) { delete r.cond; delete r.flags; delete r.price_was; delete r.price_at; delete r.l100_listed; });
       noPriceCols = true; oldCols = OLD_COLS.length - 1;
@@ -489,7 +490,7 @@
   async function runStep(j) {
     var info = st.src[j.s] || (st.src[j.s] = { read: 0, added: 0 });
     try {
-      var cars = await j.run(), added = await save(cars);
+      var cars = await j.run(), added = await save(cars, !j.back);   // newest pages: first_seen ≈ when it was listed
       info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error; errRun[j.lane] = 0;
       if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
       if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
@@ -603,11 +604,97 @@
     await window.DB.setSetting("autoCrawl", st);
   }
 
+  // ---- "Is it still listed?": cars the crawl hasn't seen for 2+ days (and Selected cars every 6 h) are opened once.
+  // Gone (404/410, sent back to search, "ogłoszenie nieaktywne") -> car_gone() archives it as removed (market memory, supabase/auto.sql);
+  // still there -> last_seen/checked_at = now. Counts per site in st.gone so the checks can be tuned.
+  var goneQ = {}, goneKeys = {}, goneAt = 0, GONE_RE = /(ogłoszenie|oferta)\s+(jest\s+)?(już\s+)?(nieaktywn|nieaktualn|zakończon|wygasł|usunięt|zostało usunięte)|nie jest już dostępn|no longer available|not available anymore|nicht mehr verfügbar|niet meer beschikbaar|n.est plus disponible/i;
+  async function fillGone() {
+    if (Date.now() - goneAt < 15 * 60e3) return;
+    goneAt = Date.now();
+    var sel = (await window.DB.getSetting("autoSelected").catch(function () { return null; })) || [];
+    var sk = sel.map(function (x) { return x.key; }).filter(Boolean).slice(0, 100);
+    if (sk.length) {
+      var w = await sb.from("cars").select("key,src,url,price,last_seen,checked_at").in("key", sk).or('checked_at.is.null,checked_at.lt."' + new Date(Date.now() - 6 * 3600e3).toISOString() + '"');
+      (w.data || []).forEach(function (c) { var l = laneOf(c.src); if (!l || goneKeys[c.key]) return; goneKeys[c.key] = 1; c._sel = 1; (goneQ[l] = goneQ[l] || []).unshift(c); });
+    }
+    var old = new Date(Date.now() - 2 * 864e5).toISOString();
+    var r = await sb.from("cars").select("key,src,url,price,last_seen,checked_at").lt("last_seen", old).or('checked_at.is.null,checked_at.lt."' + old + '"').order("last_seen").limit(600);
+    (r.data || []).forEach(function (c) { var l = laneOf(c.src); if (!l || goneKeys[c.key]) return; var q = goneQ[l] || (goneQ[l] = []); if (q.length >= 150) return; goneKeys[c.key] = 1; q.push(c); });
+  }
+  // sent somewhere else = a search/category page (fewer path parts, or a search path); a listing whose slug changed is not "gone"
+  function redirectedAway(to, from) {
+    try {
+      var x = new URL(to), y = new URL(from), px = x.pathname.replace(/\/$/, ""), py = y.pathname.replace(/\/$/, "");
+      if (px === py) return false;
+      return x.hostname.replace(/^www\./, "") !== y.hostname.replace(/^www\./, "") || px.split("/").length < py.split("/").length ||
+        /(\/lst|\/szukaj|\/search|\/osobowe|\/samochody-osobowe|\/motoryzacja|\/samochody)$/.test(px);
+    } catch (e) { return false; }
+  }
+  function isGone(r, c) {
+    if (r.status === 404 || r.status === 410) return "HTTP " + r.status;
+    if (r.url && redirectedAway(r.url, c.url)) return "redirected";
+    var head = String(r.text || "").slice(0, 400000), t = (head.match(/<title[^>]*>([^<]*)/i) || [])[1] || "", h1 = (head.match(/<h1[^>]*>([\s\S]{0,300}?)<\/h1>/i) || [])[1] || "";
+    var og = (head.match(/property="og:title"\s+content="([^"]*)"/i) || [])[1] || "";
+    return GONE_RE.test(t + " | " + h1.replace(/<[^>]+>/g, " ") + " | " + og) ? "says inactive" : null;
+  }
+  async function goneStep(lane) {
+    var c = goneQ[lane].shift(); delete goneKeys[c.key];
+    var g = (st.gone = st.gone || {}), n = g[lane] || (g[lane] = { alive: 0, gone: 0, err: 0 });
+    try {
+      var r = await B.fetchText(c.url);
+      if (blocked(r)) throw new Error("the site blocked the page");
+      var why = isGone(r, c);
+      if (why) { await sb.rpc("car_gone", { keys: [c.key] }); n.gone++; n.last = why; }
+      else if (r.status >= 400) throw new Error("HTTP " + r.status);
+      else { await sb.from("cars").update({ last_seen: nowIso(), checked_at: nowIso() }).eq("key", c.key); n.alive++; }
+      errRun[lane] = 0;
+    } catch (e) {
+      n.err++; var msg = String(e.message || e).slice(0, 120);
+      msg = laneFailed(lane, msg, /blocked|HTTP 403|HTTP 429/.test(msg));
+      if (st.pause[lane]) B.log("CheckerAuto " + lane + " still-listed check: " + msg);
+    }
+  }
+  // Selected cars: phone push when the price drops or the car is gone (owner's server; friends see it in the Selected window)
+  var watchAt = 0;
+  function pushWatch(topic, title, msg, car) {
+    var p = { topic: topic, title: title, message: msg, tags: ["star"], priority: 4, click: car.url, actions: [{ action: "view", label: "Open listing", url: car.url }] };
+    if (car.image) { p.attach = String(car.image).replace(":443/", "/"); p.filename = "car.jpg"; }
+    return B.fetchText("https://ntfy.sh/", { method: "POST", body: JSON.stringify(p), headers: { "Content-Type": "application/json; charset=utf-8" } }).catch(function () {});
+  }
+  async function watchSelected() {
+    if (Date.now() - watchAt < 10 * 60e3 || !st) return;
+    watchAt = Date.now();
+    var sel = (await window.DB.getSetting("autoSelected").catch(function () { return null; })) || [];
+    var w = st.watch || (st.watch = {}), keys = sel.map(function (x) { return x.key; }).filter(Boolean).slice(0, 100);
+    Object.keys(w).forEach(function (k) { if (keys.indexOf(k) < 0) delete w[k]; });
+    if (!keys.length) return;
+    var topic = await window.DB.getSetting("ntfy").catch(function () { return null; });
+    var live = await sb.from("cars").select("key,title,price,url,image").in("key", keys), gone = await sb.from("car_sold").select("key,why,last_price").in("key", keys);
+    if (live.error) return;
+    var L = {}, G = {}; live.data.forEach(function (c) { L[c.key] = c; }); (gone.data || []).forEach(function (c) { G[c.key] = c; });
+    for (var i = 0; i < sel.length; i++) {
+      var s = sel[i], c = L[s.key], x = w[s.key] || (w[s.key] = { p: s.price || null }); if (!s.key) continue;
+      if (c && c.price) {
+        delete x.gone;
+        if (x.p && c.price < x.p) {
+          var pct = Math.round((x.p - c.price) / x.p * 100);
+          if (topic) await pushWatch(topic, "Price dropped " + pct + "%: " + c.title, x.p.toLocaleString("pl-PL") + " → " + c.price.toLocaleString("pl-PL") + " zł (one of your Selected cars)", c);
+        }
+        x.p = c.price;
+      } else if (G[s.key] && !x.gone) {
+        x.gone = 1;
+        if (topic) await pushWatch(topic, "Gone: " + (s.title || "a Selected car"), (G[s.key].why === "removed" ? "The listing was removed (probably sold)" : "Not listed any more") + " · last price " + (G[s.key].last_price || 0).toLocaleString("pl-PL") + " zł", { url: s.url || "", image: s.image });
+      }
+    }
+  }
+
   // ---- Home server: every site crawls in its own lane at the same time, one page per ~20-28 s per site ----
   var LANE_GAP = 20000, lanes = {}, planCache = null, planAt = 0;
   async function currentPlan() {
     if (!planCache || Date.now() - planAt > 5 * 60e3) { planCache = await plan(); planAt = Date.now(); }
     fillDetails(planCache.tabs).catch(function (e) { B.log("CheckerAuto details queue: " + (e.message || e)); });
+    fillGone().catch(function (e) { B.log("CheckerAuto still-listed queue: " + (e.message || e)); });
+    watchSelected().catch(function (e) { B.log("CheckerAuto watch: " + (e.message || e)); });
     return planCache;
   }
   async function laneLoop(name) {
@@ -624,6 +711,8 @@
         if (L.rush) {                               // "Check now": the newest page of every market of this site
           for (var i = 0; i < newest.length; i++) { await runStep(newest[i]); if (i < newest.length - 1) await sleep(gap); }
           L.rush = false;
+        } else if (goneQ[name] && goneQ[name].length && (goneQ[name][0]._sel || (L.g = (L.g || 0) + 1) % 4 === 0)) {
+          await goneStep(name);                     // every 4th turn (Selected cars first): is an old listing still there?
         } else if (detQ[name] && detQ[name].length && (detQ[name][0]._want || (L.flip = !L.flip))) {
           await detailStep(name);                   // every other turn (every turn for cars someone is looking at): one full listing, same pace
         } else {

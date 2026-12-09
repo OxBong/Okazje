@@ -104,3 +104,350 @@ create or replace function car_want_details(keys text[]) returns void language s
 $$;
 revoke all on function car_want_details(text[]) from public, anon;
 grant execute on function car_want_details(text[]) to authenticated;
+
+-- =====================================================================================================================
+-- Market memory (added 2026-12-09). Every price change and every car that leaves the sites is kept, so "fair price",
+-- deal score, time-to-sell and the offer helper get more accurate the longer the server runs.
+--   car_prices : each price a listing had (first price + every change)            <- trigger on cars
+--   car_sold   : a snapshot of every car that left (removed = confirmed gone, expired = not seen for 10 days)  <- trigger on delete
+--   car_market : median asking price per model + fuel + year (±1), with a mileage slope  <- car_market_refresh(), hourly (market.yml)
+--   cars.seg   : "make model" read from the title (car_seg); cars.lat/lon from the town (car_places, supabase/places.csv)
+-- =====================================================================================================================
+set statement_timeout = 0;
+alter table cars add column if not exists seg text;          -- "skoda octavia"
+alter table cars add column if not exists lat real;          -- where the car is (town, else middle of the region / country)
+alter table cars add column if not exists lon real;
+alter table cars add column if not exists geo_q smallint;    -- 1 = town, 2 = region middle, 3 = country middle
+alter table cars add column if not exists fair int;          -- what similar cars ask (mileage-adjusted median)
+alter table cars add column if not exists deal smallint;     -- % vs fair: -12 = 12% cheaper (abroad: counting import costs)
+alter table cars add column if not exists deal_n int;        -- how many cars the fair price comes from
+alter table cars add column if not exists fresh boolean;     -- first found on a site's "newest" page, so first_seen ≈ listing date
+alter table cars add column if not exists checked_at timestamptz;  -- last "is it still listed?" check by the server
+alter table cars add column if not exists relist jsonb;      -- the same car was listed before: {at, first, price, km, src, via}
+create index if not exists cars_deal on cars (user_id, deal);
+create index if not exists cars_geo on cars (user_id, lat, lon);
+create index if not exists cars_seg on cars (user_id, seg, year);
+
+create or replace function car_norm(t text) returns text language sql immutable as $$
+  select trim(regexp_replace(translate(lower(coalesce(t, '')), 'ąćęłńóśźżäöüéèëšžčřýáíúů', 'acelnoszzaoueeeszcryaiuu'), '[^a-z0-9]+', ' ', 'g'))
+$$;
+create or replace function car_vin(sp jsonb) returns text language sql immutable as $$
+  select upper(regexp_replace(value, '[\s-]', '', 'g')) from jsonb_each_text(coalesce(sp, '{}'::jsonb))
+  where lower(key) ~ '(^|[^a-z])vin([^a-z]|$)' and length(regexp_replace(value, '[\s-]', '', 'g')) = 17 limit 1
+$$;
+
+-- makes and the words people write for them
+create table if not exists car_makes (alias text primary key, make text not null);
+insert into car_makes (alias, make) select a, coalesce(m, a) from (values
+  ('abarth',null),('acura',null),('aixam',null),('alfa romeo',null),('alfa','alfa romeo'),('alpine',null),('aston martin',null),('audi',null),('bentley',null),('bmw',null),('byd',null),
+  ('cadillac',null),('chevrolet',null),('chevy','chevrolet'),('chrysler',null),('citroen',null),('cupra',null),('dacia',null),('daewoo',null),('daihatsu',null),('dodge',null),('ds',null),
+  ('ferrari',null),('fiat',null),('ford',null),('genesis',null),('honda',null),('hummer',null),('hyundai',null),('infiniti',null),('isuzu',null),('iveco',null),('jaecoo',null),('jaguar',null),
+  ('jeep',null),('kia',null),('lada',null),('lamborghini',null),('lancia',null),('land rover',null),('landrover','land rover'),('range rover','land rover'),('lexus',null),('lincoln',null),
+  ('lotus',null),('maserati',null),('maxus',null),('mazda',null),('mclaren',null),('mercedes benz','mercedes-benz'),('mercedes','mercedes-benz'),('mercedes-benz','mercedes-benz'),
+  ('mg',null),('microcar',null),('mini',null),('mitsubishi',null),('nissan',null),('omoda',null),('opel',null),('peugeot',null),('polestar',null),('polonez',null),('porsche',null),('ram',null),
+  ('renault',null),('rover',null),('saab',null),('seat',null),('skoda',null),('smart',null),('ssangyong',null),('ssang yong','ssangyong'),('kgm','ssangyong'),('subaru',null),('suzuki',null),
+  ('tesla',null),('toyota',null),('volkswagen',null),('vw','volkswagen'),('volvo',null),('leapmotor',null),('xpeng',null),('baic',null),('dfsk',null),('syrena',null)
+) v(a, m) on conflict (alias) do update set make = excluded.make;
+
+-- "make model" from the title (the make column helps when the title doesn't say it). Model names are made comparable:
+-- BMW 320d / Seria 3 -> "bmw 3", Mercedes C 200 / Klasa C -> "mercedes-benz c", VW Golf -> "volkswagen golf".
+create or replace function car_seg(title text, mk text, md text) returns text language plpgsql stable as $$
+declare w text[]; n int; i int; j int := 0; m text; m0 text; mo text;
+begin
+  if mk is not null then select make into m0 from car_makes where alias = car_norm(mk); end if;
+  w := regexp_split_to_array(car_norm(title), ' '); n := coalesce(array_length(w, 1), 0);
+  for i in 1..least(n, 8) loop
+    if i < n then select make into m from car_makes where alias = w[i] || ' ' || w[i + 1] and (m0 is null or make = m0); end if;
+    if m is not null then j := i + 2; exit; end if;
+    select make into m from car_makes where alias = w[i] and (m0 is null or make = m0);
+    if m is not null then j := i + 1; exit; end if;
+  end loop;
+  if m is null then m := m0; end if;
+  if m is null then return null; end if;
+  if j > 0 and j <= n then
+    mo := w[j];
+    if mo in ('seria', 'series', 'klasa', 'class', 'model', 'typ', 'type', 'rover') and j < n then mo := w[j + 1]; end if;
+  elsif md is not null then
+    mo := split_part(regexp_replace(car_norm(md), '^(seria|series|klasa|class) ', ''), ' ', 1);
+  end if;
+  if mo is null or mo = '' or mo ~ '^(19|20)\d\d$' or mo in ('benz', 'romeo') then return null; end if;
+  if m = 'bmw' and mo ~ '^[1-8]\d\d[a-z]{0,3}$' then mo := left(mo, 1); end if;                       -- 320d -> 3
+  if m = 'mercedes-benz' and mo ~ '^[a-z]{1,3}\d{2,3}[a-z]{0,3}$' then mo := substring(mo from '^[a-z]+'); end if;   -- c200 -> c
+  return m || ' ' || mo;
+end $$;
+
+-- towns: supabase/places.csv (GeoNames), loaded by the Database update workflow
+create table if not exists car_places (norm text not null, name text not null, region text not null, lat real not null, lon real not null, primary key (norm, region));
+create index if not exists car_places_region on car_places (region);
+alter table car_places enable row level security;
+drop policy if exists read on car_places;
+create policy read on car_places for select to authenticated using (true);
+grant select on car_places to authenticated;
+create or replace function car_geo(city text, region text, src text, out lat real, out lon real, out q smallint) language plpgsql stable as $$
+declare cc text := substring(src from '^AutoScout24 ([A-Z]{2})$'); cn text;
+begin
+  if cc is not null then
+    select x.la, x.lo into lat, lon from (values ('DE', 51.17, 10.45), ('AT', 47.6, 14.1), ('NL', 52.2, 5.6), ('BE', 50.6, 4.6)) x(c, la, lo) where x.c = cc;
+    q := 3; return;
+  end if;
+  if city is not null then
+    cn := car_norm(split_part(split_part(city, ',', 1), '(', 1));
+    select p.lat, p.lon into lat, lon from car_places p where p.norm = cn order by (p.region = car_geo.region) desc nulls last limit 1;
+    if lat is not null then q := 1; return; end if;
+  end if;
+  if region is not null then
+    select avg(p.lat), avg(p.lon) into lat, lon from car_places p where p.region = car_geo.region;
+    if lat is not null then q := 2; end if;
+  end if;
+end $$;
+
+-- every price a listing had
+create table if not exists car_prices (
+  user_id uuid not null references auth.users on delete cascade, key text not null, price int not null, at timestamptz not null default now(),
+  primary key (user_id, key, at)
+);
+-- cars that left the sites (the last asking price is the best guess of what it sold for)
+create table if not exists car_sold (
+  user_id uuid not null references auth.users on delete cascade, key text not null,
+  src text, title text, seg text, make text, model text, year int, mileage int, fuel text, gearbox text, body text, power_hp int, engine_cc int,
+  cond text, region text, city text, lat real, lon real, vin text, url text, image text,
+  first_price int, last_price int, price_changes int, fair int, deal smallint, fresh boolean,
+  first_seen timestamptz, last_seen timestamptz, gone_at timestamptz not null default now(), why text,   -- removed | expired
+  primary key (user_id, key)
+);
+create index if not exists car_sold_seg on car_sold (user_id, seg, year);
+create index if not exists car_sold_gone on car_sold (user_id, gone_at desc);
+create index if not exists car_sold_vin on car_sold (user_id, vin) where vin is not null;
+create table if not exists car_market (
+  user_id uuid not null references auth.users on delete cascade, seg text not null, fuel text not null, year int not null,   -- fuel '*' = any fuel
+  n int, n_sold int, med_price int, p25 int, p75 int, med_km int, slope real, updated timestamptz default now(),
+  primary key (user_id, seg, fuel, year)
+);
+do $$ declare t text; begin
+  foreach t in array array['car_prices','car_sold','car_market'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists own on %I', t);
+    execute format('create policy own on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+    execute format('grant select, insert, update, delete on %I to authenticated', t);
+  end loop;
+end $$;
+-- other accounts read the feed owner's market memory (read only)
+drop view if exists car_sold_shared; create view car_sold_shared as select * from car_sold where user_id = (select owner from car_feed limit 1);
+drop view if exists car_prices_shared; create view car_prices_shared as select * from car_prices where user_id = (select owner from car_feed limit 1);
+revoke all on car_sold_shared, car_prices_shared from anon, authenticated;
+grant select on car_sold_shared, car_prices_shared to authenticated;
+
+-- ---- triggers on cars ----
+create or replace function cars_before() returns trigger language plpgsql as $$
+declare g record;
+begin
+  if tg_op = 'INSERT' or new.title is distinct from old.title or new.make is distinct from old.make then new.seg := car_seg(new.title, new.make, new.model); end if;
+  if tg_op = 'INSERT' or new.city is distinct from old.city or new.region is distinct from old.region then
+    select * into g from car_geo(new.city, new.region, new.src); new.lat := g.lat; new.lon := g.lon; new.geo_q := g.q;
+  end if;
+  if tg_op = 'UPDATE' then new.fresh := coalesce(old.fresh, new.fresh); end if;   -- "found on a newest page" is decided once
+  return new;
+end $$;
+drop trigger if exists cars_before on cars;
+create trigger cars_before before insert or update on cars for each row execute function cars_before();
+
+-- the same car listed before (by VIN, else model + year + fuel + mileage within 1% + same town): remember the old listing
+create or replace function car_relist_check(c cars) returns void language plpgsql security definer set search_path = public as $$
+declare o record; v text := car_vin(c.specs);
+begin
+  if c.relist is not null then return; end if;
+  select s.*, case when v is not null and s.vin = v then 'vin' else 'match' end via into o from car_sold s
+  where s.user_id = c.user_id and s.key <> c.key and s.gone_at > now() - interval '180 days' and (
+    (v is not null and s.vin = v) or
+    (c.seg is not null and s.seg = c.seg and s.year = c.year and s.mileage > 1000 and c.mileage > 1000
+      and abs(s.mileage - c.mileage) <= greatest(1500, s.mileage * 0.01) and coalesce(s.fuel, '') = coalesce(c.fuel, '')
+      and (s.city is null or c.city is null or car_norm(s.city) = car_norm(c.city))))
+  order by (v is not null and s.vin = v) desc, s.gone_at desc limit 1;
+  if not found then return; end if;
+  update cars set relist = jsonb_build_object('at', o.gone_at, 'first', o.first_seen, 'price', o.last_price, 'first_price', o.first_price,
+    'km', o.mileage, 'src', o.src, 'via', o.via, 'url', o.url) where user_id = c.user_id and key = c.key;
+end $$;
+create or replace function cars_after_ins() returns trigger language plpgsql security definer set search_path = public as $$
+declare s record;
+begin
+  if new.price is not null then insert into car_prices (user_id, key, price, at) values (new.user_id, new.key, new.price, now()) on conflict do nothing; end if;
+  select * into s from car_sold where user_id = new.user_id and key = new.key;
+  if found then   -- the same listing is back (it was only hidden for a while): keep its history
+    update cars set first_seen = least(s.first_seen, new.first_seen), fresh = coalesce(s.fresh, new.fresh) where user_id = new.user_id and key = new.key;
+    delete from car_sold where user_id = new.user_id and key = new.key;
+    return null;
+  end if;
+  perform car_relist_check(new);
+  return null;
+end $$;
+drop trigger if exists cars_after_ins on cars;
+create trigger cars_after_ins after insert on cars for each row execute function cars_after_ins();
+create or replace function cars_after_upd() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.price is distinct from old.price and new.price is not null then
+    insert into car_prices (user_id, key, price, at) values (new.user_id, new.key, new.price, now()) on conflict do nothing;
+  end if;
+  if car_vin(new.specs) is not null and car_vin(old.specs) is null then perform car_relist_check(new); end if;
+  return null;
+end $$;
+drop trigger if exists cars_after_upd on cars;
+create trigger cars_after_upd after update of price, specs on cars for each row
+  when (new.price is distinct from old.price or new.specs is distinct from old.specs) execute function cars_after_upd();
+-- a car leaves the list: keep a snapshot. Confirmed gone (the server checked it in the last hour) = "removed" at about the
+-- middle of last seen..now; otherwise "expired" (not seen for days) at its last sighting.
+create or replace function cars_archive() returns trigger language plpgsql security definer set search_path = public as $$
+declare fp int; nc int; conf boolean := old.checked_at > now() - interval '1 hour' or old.last_seen > now() - interval '1 day';
+begin
+  if old.price is null then return old; end if;
+  select (array_agg(price order by at))[1], count(*) into fp, nc from car_prices where user_id = old.user_id and key = old.key;
+  insert into car_sold (user_id, key, src, title, seg, make, model, year, mileage, fuel, gearbox, body, power_hp, engine_cc, cond, region, city, lat, lon, vin, url, image,
+    first_price, last_price, price_changes, fair, deal, fresh, first_seen, last_seen, gone_at, why)
+  values (old.user_id, old.key, old.src, old.title, old.seg, old.make, old.model, old.year, old.mileage, old.fuel, old.gearbox, old.body, old.power_hp, old.engine_cc,
+    old.cond, old.region, old.city, old.lat, old.lon, car_vin(old.specs), old.url, old.image,
+    coalesce(fp, old.price_was, old.price), old.price, greatest(coalesce(nc, 1) - 1, case when old.price_was is not null then 1 else 0 end), old.fair, old.deal, old.fresh,
+    old.first_seen, old.last_seen, case when conf then old.last_seen + (now() - old.last_seen) / 2 else old.last_seen end, case when conf then 'removed' else 'expired' end)
+  on conflict (user_id, key) do update set last_price = excluded.last_price, gone_at = excluded.gone_at, why = excluded.why, last_seen = excluded.last_seen;
+  return old;
+end $$;
+drop trigger if exists cars_archive on cars;
+create trigger cars_archive before delete on cars for each row execute function cars_archive();
+
+-- the server found a listing gone (404, redirect to search, "ogłoszenie nieaktywne"): archive it as removed
+create or replace function car_gone(keys text[]) returns int language sql security invoker as $$
+  update cars set checked_at = now() where user_id = auth.uid() and key = any(keys);
+  with d as (delete from cars where user_id = auth.uid() and key = any(keys) returning 1) select count(*)::int from d;
+$$;
+grant execute on function car_gone(text[]) to authenticated;
+-- listings gone for 10+ days are archived as expired (was 30 days and dropped)
+create or replace function cars_cleanup() returns void language sql security invoker as $$
+  delete from car_jobs where user_id = auth.uid() and created_at < now() - interval '1 day';
+$$;
+
+-- ---- the market: medians per model + fuel + year±1 from cars for sale now and cars that left in the last 180 days ----
+create or replace function car_market_refresh() returns json language plpgsql security definer set search_path = public as $$
+declare o uuid := (select owner from car_feed limit 1); n_exp int; n_seg int; n_upd int; n_clr int;
+begin
+  if o is null then return null; end if;
+  with d as (delete from cars where user_id = o and last_seen < now() - interval '10 days' returning 1) select count(*) into n_exp from d;
+  delete from car_prices p where p.user_id = o and p.at < now() - interval '400 days';
+  delete from car_sold s where s.user_id = o and s.gone_at < now() - interval '400 days';
+  drop table if exists obs;
+  create temp table obs on commit drop as
+    select seg, coalesce(fuel, '') fuel, year, mileage, price::float8 price, false sold from cars
+      where user_id = o and seg is not null and year is not null and price between 2000 and 3000000 and coalesce(cond, 'used') = 'used'
+        and src !~ '^AutoScout24 [A-Z]{2}$' and last_seen > now() - interval '5 days'
+    union all
+    select seg, coalesce(fuel, ''), year, mileage, last_price, true from car_sold
+      where user_id = o and seg is not null and year is not null and last_price between 2000 and 3000000 and coalesce(cond, 'used') = 'used'
+        and src !~ '^AutoScout24 [A-Z]{2}$' and gone_at > now() - interval '180 days';
+  delete from car_market where user_id = o;
+  insert into car_market (user_id, seg, fuel, year, n, n_sold, med_price, p25, p75, med_km, slope)
+  select o, k.seg, k.fuel, k.year, count(*), count(*) filter (where b.sold),
+    percentile_cont(0.5) within group (order by b.price), percentile_cont(0.25) within group (order by b.price), percentile_cont(0.75) within group (order by b.price),
+    percentile_cont(0.5) within group (order by b.mileage),
+    case when count(b.mileage) >= 15 then greatest(-0.000006, least(0, regr_slope(ln(b.price), b.mileage))) else -0.000003 end
+  from (select distinct seg, fuel, year from obs union select distinct seg, '*', year from obs) k
+  join obs b on b.seg = k.seg and b.year between k.year - 1 and k.year + 1 and (k.fuel = '*' or b.fuel = k.fuel)
+  group by k.seg, k.fuel, k.year having count(*) >= 5;
+  get diagnostics n_seg = row_count;
+  -- fair price per car: the best market row (own fuel with 8+ cars, else any fuel with 6+), adjusted for its mileage
+  with f as (
+    select c.key, m.n, round(exp(ln(m.med_price) + greatest(-0.35, least(0.35, coalesce(m.slope, -0.000003) * (coalesce(c.mileage, m.med_km) - m.med_km)))))::int fair,
+      case when c.src ~ '^AutoScout24 [A-Z]{2}$' then   -- abroad: compare what it costs registered here (excise + transport + fees)
+        c.price * (1 + case when c.fuel = 'electric' then 0 when c.fuel = 'hybrid' then (case when c.engine_cc > 2000 then 0.093 else 0.0155 end)
+                            else (case when c.engine_cc > 2000 then 0.186 else 0.031 end) end)
+          + case substring(c.src from '[A-Z]{2}$') when 'DE' then 2000 when 'AT' then 2800 when 'NL' then 3000 else 3200 end + 950
+      else c.price end cost
+    from cars c cross join lateral (
+      select * from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year and (m.fuel = coalesce(c.fuel, '') and m.n >= 8 or m.fuel = '*' and m.n >= 6)
+      order by (m.fuel = '*') limit 1) m
+    where c.user_id = o and c.seg is not null and c.price > 0 and coalesce(c.cond, 'used') <> 'damaged'
+  ), f2 as (   -- a price under 30% or over 4x the market is a typo, a parts car or a lease: no score
+    select key, n, fair, case when cost between fair * 0.3 and fair * 4 then greatest(-99, least(999, round((cost - fair) * 100.0 / fair)))::smallint end deal from f
+  ), u as (
+    update cars c set fair = f2.fair, deal = f2.deal, deal_n = f2.n
+    from f2 where c.user_id = o and c.key = f2.key
+      and (c.fair is distinct from f2.fair or c.deal is distinct from f2.deal or c.deal_n is distinct from f2.n)
+    returning 1)
+  select count(*) into n_upd from u;
+  with u as (update cars c set fair = null, deal = null, deal_n = null where c.user_id = o and c.fair is not null
+    and (c.seg is null or coalesce(c.cond, 'used') = 'damaged' or not exists (select 1 from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year
+      and (m.fuel = coalesce(c.fuel, '') and m.n >= 8 or m.fuel = '*' and m.n >= 6))) returning 1)
+  select count(*) into n_clr from u;
+  return json_build_object('expired', n_exp, 'market_rows', n_seg, 'deals_set', n_upd, 'deals_cleared', n_clr);
+end $$;
+revoke all on function car_market_refresh() from public, anon, authenticated;
+
+-- everything the car page shows about the market and this car's history (owner and shared accounts)
+create or replace function car_market_info(k text) returns json language plpgsql stable security definer set search_path = public as $$
+declare o uuid := (select owner from car_feed limit 1); c record; m record; s json; p json;
+begin
+  if auth.uid() is null then return null; end if;
+  select key, seg, year, fuel, mileage, price, first_seen, fair, deal, relist, src into c from cars where user_id = o and key = k;
+  if not found then
+    select key, seg, year, fuel, mileage, last_price price, first_seen, fair, deal, null::jsonb relist, src into c from car_sold where user_id = o and key = k;
+    if not found then return null; end if;
+  end if;
+  select * into m from car_market where user_id = o and seg = c.seg and year = c.year and (fuel = coalesce(c.fuel, '') and n >= 8 or fuel = '*' and n >= 6) order by (fuel = '*') limit 1;
+  select json_agg(json_build_array(at, price) order by at) into p from car_prices where user_id = o and key = k;
+  -- similar cars that left: how long they were listed, how much the price came down, split by how they were priced
+  select json_build_object(
+      'n', count(*), 'n_timed', count(*) filter (where fresh),
+      'days', percentile_cont(0.5) within group (order by extract(epoch from gone_at - first_seen) / 86400) filter (where fresh),
+      'days_p25', percentile_cont(0.25) within group (order by extract(epoch from gone_at - first_seen) / 86400) filter (where fresh),
+      'days_p75', percentile_cont(0.75) within group (order by extract(epoch from gone_at - first_seen) / 86400) filter (where fresh),
+      'drop_pct', percentile_cont(0.5) within group (order by (first_price - last_price) * 100.0 / nullif(first_price, 0)),
+      'dropped_share', avg(case when last_price < first_price then 1.0 else 0 end),
+      'drop_pct_if', percentile_cont(0.5) within group (order by (first_price - last_price) * 100.0 / nullif(first_price, 0)) filter (where last_price < first_price),
+      'price', percentile_cont(0.5) within group (order by last_price),
+      'bands', (select json_object_agg(b, json_build_object('n', n, 'days', d)) from (
+          select case when deal <= -5 then 'below' when deal >= 5 then 'above' else 'around' end b, count(*) n,
+            percentile_cont(0.5) within group (order by extract(epoch from gone_at - first_seen) / 86400) d
+          from car_sold x where x.user_id = o and x.seg = c.seg and x.year between c.year - 1 and c.year + 1 and x.fresh and x.deal is not null
+            and x.gone_at > now() - interval '180 days' and coalesce(x.cond, 'used') = 'used' group by 1) bb))
+    into s from car_sold where user_id = o and seg = c.seg and year between c.year - 1 and c.year + 1 and gone_at > now() - interval '180 days' and coalesce(cond, 'used') = 'used';
+  return json_build_object('seg', c.seg, 'year', c.year, 'fair', c.fair, 'deal', c.deal, 'relist', c.relist,
+    'market', case when m.seg is null then null else json_build_object('fuel', m.fuel, 'n', m.n, 'n_sold', m.n_sold, 'med', m.med_price, 'p25', m.p25, 'p75', m.p75, 'km', m.med_km, 'at', m.updated) end,
+    'sold', s, 'prices', p, 'first_seen', c.first_seen);
+end $$;
+revoke all on function car_market_info(text) from public, anon;
+grant execute on function car_market_info(text) to authenticated;
+-- how much market memory there is (Settings > Car database)
+create or replace function car_memory_stats() returns json language sql stable security definer set search_path = public as $$
+  select json_build_object(
+    'sold', (select count(*) from car_sold where user_id = (select owner from car_feed limit 1)),
+    'removed', (select count(*) from car_sold where user_id = (select owner from car_feed limit 1) and why = 'removed'),
+    'prices', (select count(*) from car_prices where user_id = (select owner from car_feed limit 1)),
+    'models', (select count(distinct seg) from car_market where user_id = (select owner from car_feed limit 1)),
+    'since', (select min(at) from car_prices where user_id = (select owner from car_feed limit 1)),
+    'at', (select max(updated) from car_market where user_id = (select owner from car_feed limit 1)));
+$$;
+revoke all on function car_memory_stats() from public, anon;
+grant execute on function car_memory_stats() to authenticated;
+-- a town's coordinates (Settings: "Where you are")
+drop function if exists car_place(text);
+create or replace function car_place(town text) returns json language sql stable security definer set search_path = public as $$
+  select json_build_object('name', p.name, 'region', p.region, 'lat', p.lat, 'lon', p.lon) from car_places p where p.norm = car_norm(town)
+  order by (select count(*) from car_places x where x.region = p.region) desc limit 1;
+$$;
+grant execute on function car_place(text) to authenticated;
+
+-- first run: model names for every car, and the price history we already know (previous price + current)
+update cars set seg = car_seg(title, make, model) where seg is null;
+insert into car_prices (user_id, key, price, at)
+  select user_id, key, price_was, first_seen from cars where price_was is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key)
+  on conflict do nothing;
+insert into car_prices (user_id, key, price, at)
+  select user_id, key, price, coalesce(price_at, first_seen) from cars where price is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key and p.price = cars.price)
+  on conflict do nothing;
+create or replace function car_geo_backfill() returns int language sql as $$
+  with u as (update cars c set lat = g.lat, lon = g.lon, geo_q = g.q from cars c2 cross join lateral car_geo(c2.city, c2.region, c2.src) g
+    where c.user_id = c2.user_id and c.key = c2.key and c.lat is null and (c.city is not null or c.region is not null or c.src ~ '^AutoScout24 [A-Z]{2}$') and g.lat is not null returning 1)
+  select count(*)::int from u;
+$$;
+revoke all on function car_geo_backfill() from public, anon, authenticated;
+-- the shared view again, so it carries the new columns
+drop view if exists cars_shared;
+create view cars_shared as select * from cars where user_id = (select owner from car_feed limit 1);
+revoke all on cars_shared from anon, authenticated;
+grant select on cars_shared to authenticated;

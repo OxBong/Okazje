@@ -21,6 +21,13 @@
     var rate = exciseRate(c), excise = Math.round(c.price * rate), transport = +cfg[cc] || 0, fees = +cfg.fees || 0;
     return { country: cc, rate: rate, excise: excise, transport: transport, fees: fees, total: c.price + excise + transport + fees, ccUnknown: !c.engine_cc };
   }
+  // straight-line distance in km (road distance is usually ~1.25x)
+  function km(a, b) {
+    if (!a || !b || a.lat == null || b.lat == null) return null;
+    var r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2), y = Math.sin((b.lon - a.lon) * r / 2);
+    return Math.round(12742 * Math.asin(Math.sqrt(x * x + Math.cos(a.lat * r) * Math.cos(b.lat * r) * y * y)));
+  }
+  var HOME_DEFAULT = { name: "Gdynia", lat: 54.5189, lon: 18.5319 };
   function words(s) { return String(s || "").toLowerCase().split(/\s+/).map(function (w) { return w.replace(/[^0-9a-ząćęłńóśźż.\-]/g, ""); }).filter(Boolean); }
   // f = { q: "toyota yaris, honda jazz", min, max, yearFrom, yearTo, kmMax, fuels: [], gearbox, regions: [], avoid: "anglik, uszkodzony", src: [] }
   function apply(qb, f, opt) {
@@ -43,6 +50,12 @@
     if (f.ccMin) qb = qb.gte("engine_cc", f.ccMin);
     if (f.ccMax) qb = qb.lte("engine_cc", f.ccMax);
     if (f.l100Max) qb = qb.lte("l100", f.l100Max);
+    if (f.dealMax != null && f.dealMax !== "") qb = qb.lte("deal", f.dealMax);   // e.g. -10 = at least 10% under the market price
+    // within N km of "where you are" (f.near = {lat, lon}, copied from Settings when the filter is set): a box around it; cars with no place drop out
+    if (f.distKm && f.near && f.near.lat) {
+      var dLat = f.distKm / 111, dLon = f.distKm / (111 * Math.cos(f.near.lat * Math.PI / 180));
+      qb = qb.gte("lat", f.near.lat - dLat).lte("lat", f.near.lat + dLat).gte("lon", f.near.lon - dLon).lte("lon", f.near.lon + dLon);
+    }
     // old "hatchback" rows include city cars, old "suv" rows include crossovers (re-sorted as the server re-reads them)
     if (f.bodies && f.bodies.length) { var bs = f.bodies.slice(); if (bs.indexOf("city") >= 0 && bs.indexOf("hatchback") < 0) bs.push("hatchback"); if (bs.indexOf("crossover") >= 0 && bs.indexOf("suv") < 0) bs.push("suv"); qb = qb.in("body", bs); }
     var bt = String(f.bodyText || "").split(/[,;]+/).map(function (s) { return s.trim().toLowerCase().replace(/[%*,()."]/g, ""); }).filter(function (s) { return s.length >= 2; });
@@ -76,6 +89,8 @@
     if (f.bodyText) p.push("body/shape: " + f.bodyText);
     var no = f.not || {}; Object.keys(no).forEach(function (k) { if (no[k] && no[k].length) p.push("NOT " + k + ": " + no[k].join("/")); });
     if (f.l100Max) p.push("fuel use at most " + f.l100Max + " l/100 km");
+    if (f.distKm) p.push("within " + f.distKm + " km of " + ((f.near && f.near.name) || "home"));
+    if (f.dealMax != null && f.dealMax !== "") p.push("priced at least " + Math.abs(f.dealMax) + "% under similar cars");
     if (f.fuels && f.fuels.length) p.push("fuel: " + f.fuels.join("/"));
     if (f.gearbox && f.gearbox !== "any") p.push("gearbox: " + f.gearbox);
     if (f.conds && f.conds.length) p.push("condition: " + f.conds.join(" or "));
@@ -92,5 +107,5 @@
     var listed = c.l100_listed != null, v = +c.l100, f1 = function (x) { return x.toFixed(1).replace(".", ","); };
     return { n: v, unit: c.fuel === "lpg" ? "lpg" : "l", text: (listed ? "" : "~") + f1(v) + " l/100 km" + (c.fuel === "lpg" ? " (≈" + f1(v * 1.2) + " l of LPG)" : ""), est: !listed };
   }
-  window.AutoQuery = { fuelUse: fuelUse, apply: apply, describe: describe, REGIONS: REGIONS, ABROAD: ABROAD, ABROAD_SRC: ABROAD_SRC, countryOf: countryOf, landed: landed, IMPORT_DEFAULT: IMPORT_DEFAULT };
+  window.AutoQuery = { km: km, HOME_DEFAULT: HOME_DEFAULT, fuelUse: fuelUse, apply: apply, describe: describe, REGIONS: REGIONS, ABROAD: ABROAD, ABROAD_SRC: ABROAD_SRC, countryOf: countryOf, landed: landed, IMPORT_DEFAULT: IMPORT_DEFAULT };
 })();
