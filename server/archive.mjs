@@ -106,6 +106,16 @@ export async function openArchive(log) {
       A.setMeta("backfill_done", new Date().toISOString());
       log("archive: copied " + n + " cars from Supabase; " + JSON.stringify(A.stats()));
     },
+    // a consistent copy for the Mac to download weekly (server/mac-backup.sh): ~/.okazje/archive-backup.db, made every 3 days
+    snapshot() {
+      try {
+        const out = path.join(DIR, "archive-backup.db"), tmp = out + ".part";
+        if (fs.existsSync(out) && Date.now() - fs.statSync(out).mtimeMs < 3 * 864e5) return;
+        if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+        db.exec("vacuum into '" + tmp.replace(/'/g, "''") + "'"); fs.renameSync(tmp, out);
+        log("archive: backup copy ready (" + Math.round(fs.statSync(out).size / 1048576) + " MB)");
+      } catch (e) { log("archive backup: " + e.message); }
+    },
     get(key) { try { const o = q.get.get(key); return o ? unpack(o.data) : null; } catch (e) { return null; } },
     car(key) {
       const o = q.get.get(key); if (!o) return null;
