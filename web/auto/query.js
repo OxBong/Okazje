@@ -38,6 +38,10 @@
     if (alts.length) qb = qb.or(alts.map(function (a) {
       return a.length === 1 ? "title.ilike.*" + a[0] + "*" : "and(" + a.map(function (w) { return "title.ilike.*" + w + "*"; }).join(",") + ")";
     }).join(","));
+    // blocked makes/models (picker chip clicked to 🚫): hide titles with all of the label's words
+    (f.blocked || []).map(words).filter(function (a) { return a.length; }).forEach(function (a) {
+      qb = a.length === 1 ? qb.not("title", "ilike", "%" + a[0] + "%") : qb.or(a.map(function (w) { return "title.not.ilike.*" + w + "*"; }).join(","));
+    });
     String(f.avoid || "").split(/[,;]+/).map(function (s) { return s.trim().toLowerCase().replace(/[%*,()]/g, ""); }).filter(function (s) { return s.length >= 3; })
       .forEach(function (w) { qb = qb.not("title", "ilike", "%" + w + "%"); });
     if (f.min) qb = qb.gte("price", f.min);
@@ -97,6 +101,7 @@
     if (f.conds && f.conds.length) p.push("condition: " + f.conds.join(" or "));
     if (f.regions && f.regions.length) p.push("regions: " + f.regions.join(", "));
     if (f.avoid) p.push("avoid: " + f.avoid);
+    if (f.blocked && f.blocked.length) p.push("never: " + f.blocked.join(", "));
     if (f.market && f.market !== "pl") p.push("market: " + (f.market === "all" ? "Poland and abroad" : f.market === "abroad" ? "cars abroad to import to Poland" : (ABROAD[f.market] || f.market) + ", to import to Poland"));
     if (want) p.push("buyer's notes: " + want);
     return p.join("; ") || "any car";

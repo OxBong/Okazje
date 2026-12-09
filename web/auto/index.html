@@ -221,6 +221,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .car h3, .car .gal img { cursor: pointer; }
 .picked { display: flex; flex-wrap: wrap; gap: 6px; }
 .picked span { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: #cfe0ff; border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 13px; font-weight: 600; }
+.picked span.no { background: #4a1f25; color: #ffb4bd; text-decoration: line-through; }
+.picked span { cursor: pointer; }
 .picked button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; padding: 0 4px; }
 .pickrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 6px; }
 .pickrow select { padding: 8px 10px; font-size: 14px; }
@@ -256,7 +258,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <label class="f s6"><span class="lab">Tab name</span><input id="fName" placeholder="New search"></label>
       <div class="f s6"><span class="lab">Make and model</span>
         <div class="picked" id="fPicked"></div>
-        <div class="pickrow"><select id="fMake"></select><select id="fModel"></select><button class="btn small" id="fAdd" type="button">Add</button></div>
+        <div class="pickrow"><select id="fMake"></select><select id="fModel"></select><button class="btn small" id="fAdd" type="button">Add</button><button class="btn small" id="fBlock" type="button" title="Never show this make/model">Block</button></div>
         <input id="fQ" placeholder="Rare one? Type it: lancia ypsilon, saab 9-3"></div>
       <label class="f s6"><span class="lab">Where the car is</span><select id="fMarket"><option value="pl">Poland</option><option value="all">Poland + abroad</option><option value="abroad">Abroad (import to Poland)</option><option value="DE">Germany</option><option value="AT">Austria</option><option value="NL">Netherlands</option><option value="BE">Belgium</option></select></label>
       <label class="f"><span class="lab">Price from</span><input id="fMin" type="number" inputmode="numeric" placeholder="zł"></label>
@@ -459,7 +461,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     cur = t; localStorage.autoTab = t.id; drawTabs();
     var f = t.f;
     if (!f.picked && f.q && !f.qText) { f.qText = f.q; f.picked = []; }
-    picked = (f.picked || []).slice(); drawPicked();
+    picked = (f.picked || []).slice(); blockedMk = (f.blocked || []).slice(); drawPicked();
     $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fL100").value = f.l100Max || ""; $("fDays").value = String(f.days || 0);
     $("fDist").value = f.distKm || ""; $("fDeal").value = f.dealMax == null ? "" : String(f.dealMax); distHint();
     triSet("fBody", f.bodies, (f.not || {}).body);
@@ -492,7 +494,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var t = cur;
     t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
     var qText = $("fQ").value.trim();
-    t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"), l100Max: (function (v) { return v > 0 ? v : null; })(parseFloat(String($("fL100").value).replace(",", "."))),
+    t.f = { blocked: blockedMk.slice(), q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"), l100Max: (function (v) { return v > 0 ? v : null; })(parseFloat(String($("fL100").value).replace(",", "."))),
       days: +$("fDays").value || null, distKm: n("fDist"), near: n("fDist") ? { lat: home.lat, lon: home.lon, name: home.name } : null, dealMax: $("fDeal").value === "" ? null : +$("fDeal").value, bodies: tri("fBody", "in"), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: tri("fFuel", "in"),
       conds: tri("fCond", "in"),
@@ -502,8 +504,16 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     drawTabs(); saveTabs();
   }
   // ---- make / model picker ----
-  var picked = [], M = window.AUTO_MODELS || {};
-  function drawPicked() { $("fPicked").innerHTML = picked.map(function (p, i) { return '<span>' + esc(p) + '<button type="button" data-i="' + i + '" aria-label="Remove">×</button></span>'; }).join(""); }
+  // picked = wanted makes/models; blockedMk = never show (click a chip to switch, × removes)
+  var picked = [], blockedMk = [], M = window.AUTO_MODELS || {};
+  function drawPicked() {
+    $("fPicked").innerHTML = picked.map(function (p, i) { return '<span data-t="w" data-i="' + i + '" title="Click: block it instead">' + esc(p) + '<button type="button" data-x="w" data-i="' + i + '" aria-label="Remove">×</button></span>'; }).join("") +
+      blockedMk.map(function (p, i) { return '<span class="no" data-t="b" data-i="' + i + '" title="Blocked. Click: show only these instead">🚫 ' + esc(p) + '<button type="button" data-x="b" data-i="' + i + '" aria-label="Remove">×</button></span>'; }).join("");
+  }
+  function pickLabel() {
+    var mk = $("fMake").value; if (!mk) { toast("Pick a make first"); return null; }
+    return ((mk === "Mercedes-Benz" ? "Mercedes" : mk) + ($("fModel").value ? " " + $("fModel").value.replace(/^Klasa /, "").replace(/^Seria /, "") : "")).replace("Citroën", "Citroen");
+  }
   function fillModels() {
     var mk = $("fMake").value, list = M[mk] || [];
     $("fModel").innerHTML = '<option value="">Any model</option>' + list.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("");
@@ -512,14 +522,22 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   $("fMake").innerHTML = '<option value="">Make…</option>' + Object.keys(M).map(function (m) { return '<option>' + esc(m) + '</option>'; }).join("");
   fillModels();
   $("fMake").onchange = fillModels;
-  $("fAdd").onclick = function () {
-    var mk = $("fMake").value; if (!mk) return toast("Pick a make first");
-    var label = (mk === "Mercedes-Benz" ? "Mercedes" : mk) + ($("fModel").value ? " " + $("fModel").value.replace(/^Klasa /, "").replace(/^Seria /, "") : "");
-    label = label.replace("Citroën", "Citroen");
-    if (picked.indexOf(label) < 0) picked.push(label);
+  function addPick(block) {
+    var label = pickLabel(); if (!label) return;
+    var to = block ? blockedMk : picked, from = block ? picked : blockedMk;
+    if (from.indexOf(label) >= 0) from.splice(from.indexOf(label), 1);
+    if (to.indexOf(label) < 0) to.push(label);
     drawPicked(); $("fMake").value = ""; fillModels(); readForm(); search(true);
+  }
+  $("fAdd").onclick = function () { addPick(false); };
+  $("fBlock").onclick = function () { addPick(true); };
+  $("fPicked").onclick = function (e) {
+    var b = e.target.closest("button"), s = e.target.closest("span"); if (!s) return;
+    var i = +s.dataset.i, w = s.dataset.t === "w";
+    var v = (w ? picked : blockedMk).splice(i, 1)[0];
+    if (!b) (w ? blockedMk : picked).push(v);   // click on the chip: wanted <-> blocked; × removes
+    drawPicked(); readForm(); search(true);
   };
-  $("fPicked").onclick = function (e) { var i = e.target.dataset.i; if (i == null) return; picked.splice(+i, 1); drawPicked(); readForm(); search(true); };
   $("refresh").onclick = $("refreshTop").onclick = function () { status(); search(true); toast("Refreshed"); };
 
   var searchT = null;
