@@ -1,0 +1,32 @@
+# Temporary: counts only (repo is public)
+name: DB check
+on:
+  push:
+    branches: [claude/project-thread-58daag]
+    paths: [.github/workflows/db-check.yml]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          cat > /tmp/q.sql <<'SQL'
+          create temp table pl (norm text, name text, region text, lat real, lon real);
+          \copy pl from 'supabase/places.csv' csv header
+          create temp table c as select src, city, region, make, model, year, mileage, price, cond, specs, translate(lower(trim(split_part(split_part(city, ',', 1), '(', 1))), 'ąćęłńóśźż', 'acelnoszz') cn from cars where last_seen > now() - interval '5 days';
+          select src, count(*) n, count(city) city, count(region) region, count(make) make, count(model) model, count(year) yr, count(mileage) km,
+            count(*) filter (where exists (select 1 from pl where pl.norm = c.cn)) city_match,
+            count(*) filter (where exists (select 1 from pl where pl.norm = c.cn and pl.region = c.region)) city_reg_match,
+            count(*) filter (where city like '%,%') has_comma, count(*) filter (where city like '%(%') has_paren,
+            count(*) filter (where specs ? 'VIN' or specs::text ~* '"vin"') vin
+          from c group by src order by 1;
+          select count(distinct cn) distinct_cities, count(distinct cn) filter (where not exists (select 1 from pl where pl.norm = c.cn)) unmatched_distinct from c where src not like 'AutoScout24 %';
+          select count(*) total_cars, count(distinct lower(make)||' '||lower(model)) segs from c where src not like 'AutoScout24 %';
+          select width_bucket(length(cn), 0, 40, 4) len_bucket, count(*) from c where src not like 'AutoScout24 %' and not exists (select 1 from pl where pl.norm = c.cn) group by 1 order by 1;
+          select count(*) from pg_extension where extname in ('unaccent','pg_trgm');
+          SQL
+          psql "$DB" -v ON_ERROR_STOP=1 -f /tmp/q.sql
