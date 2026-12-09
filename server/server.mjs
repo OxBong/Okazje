@@ -10,6 +10,8 @@ import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import * as supabase from "@supabase/supabase-js";
 import { chromium } from "playwright";
+import { openArchive, serveArchive } from "./archive.mjs";
+import { startTunnel } from "./tunnel.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.join(here, "..");
@@ -211,6 +213,12 @@ Reply with ONLY a JSON array, one object per product, no other text:
   try { const a = m && JSON.parse(m[0]); return Array.isArray(a) ? a : null; } catch { return null; }
 }
 
+// ---- CheckerAuto archive: everything kept forever on this PC's disk (archive.mjs), served to the app via a tunnel ----
+const archive = await openArchive(log).catch((e) => { log("archive off: " + e.message); return null; });
+const keyFile = path.join(data, "archive-key");
+if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, (await import("node:crypto")).randomBytes(18).toString("base64url"), { mode: 0o600 });
+const archiveKey = fs.readFileSync(keyFile, "utf8").trim();
+
 // ---- run the app's checker in a sandbox with this bridge ----
 const window = {
   supabase,
@@ -228,6 +236,8 @@ const window = {
     resell,
     getPref: async (k) => (k === "priceSearch" ? (process.env.OKAZJE_PRICE_SEARCH || "daily") : null),
     fetchRendered,
+    archive: archive ? (kind, d) => archive.write(kind, d) : null,
+    archiveStats: archive ? () => archive.stats() : null,
     fetchText: async (url, opts = {}) => {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 30000);
       try {
@@ -249,6 +259,11 @@ for (const f of ["config.js", "db.js", "checker.js", "auto/query.js", "auto/auto
 await window.DB.login(OKAZJE_EMAIL, OKAZJE_PASSWORD);
 log("Okazje home server started" + (findClaude() ? " (Claude verdicts on)" : " (no Claude: hits without verdicts)"));
 window.Checker.runOnce(false).then((r) => log("first check: " + r));
+if (archive) {
+  serveArchive(archive, archiveKey, 8790, log);
+  startTunnel(8790, (url) => window.DB.setSetting("autoArchive", { url, k: archiveKey, at: new Date().toISOString() }), log);
+  archive.backfill(window.DB.sb, window.DB.uid).catch((e) => log("archive copy stopped: " + e.message + " (resumes on next start)"));
+}
 
 // ---- self-update: check the repo every 10 min; if it changed, exit so systemd restarts the new version ----
 setInterval(() => {

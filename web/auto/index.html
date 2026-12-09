@@ -727,6 +727,39 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     aim = Math.min(round500(aim), price); open = Math.min(round500(open), aim); walk = Math.max(round500(walk), aim);
     return { open: open, aim: aim, walk: walk, why: why };
   }
+  // ---- home server archive (server/archive.mjs): full listing, every price change and edit, kept forever; Supabase is the fallback ----
+  var arcAt = 0, arcP = null;
+  function arcInfo() {
+    if (arcP && Date.now() - arcAt < 10 * 60e3) return arcP;
+    arcAt = Date.now();
+    arcP = (CARS === "cars" ? DB.getSetting("autoArchive") : sb.rpc("car_archive").then(function (r) { return r.data; })).catch(function () { return null; });
+    return arcP;
+  }
+  function arcCar(key) {
+    return arcInfo().then(function (a) {
+      if (!a || !a.url) return null;
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { ctl && ctl.abort(); }, 6000);
+      return fetch(a.url + "/car?k=" + encodeURIComponent(a.k) + "&key=" + encodeURIComponent(key), { signal: ctl && ctl.signal })
+        .then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).finally(function () { clearTimeout(t); });
+    }).then(function (o) { return o && o.car ? o : null; });
+  }
+  function arcMerge(dc, o) {   // take whatever the archive has more of
+    var a = o.car || {};
+    if (a.descr && String(a.descr).length > String(dc.descr || "").length) dc.descr = a.descr;
+    if (a.photos && a.photos.length > (dc.photos || []).length) dc.photos = a.photos;
+    if (a.specs && Object.keys(a.specs).length > Object.keys(dc.specs || {}).length) dc.specs = a.specs;
+    dc.arch = o;
+  }
+  var CH_NAME = { price: "price", mileage: "mileage", title: "title", descr: "description", photos: "photos", year: "year", city: "town", specs: "details", power: "power", engine: "engine", fuel: "fuel" };
+  function changesHtml(o) {
+    var L = (o && o.changes || []).filter(function (x) { return Object.keys(x.ch).some(function (k) { return CH_NAME[k] && k !== "price"; }); });
+    if (!L.length) return "";
+    return '<div><b>What the seller changed</b><ul class="why">' + L.slice(-8).map(function (x) {
+      return '<li>' + new Date(x.at).toLocaleDateString("pl-PL") + ': ' + Object.keys(x.ch).filter(function (k) { return CH_NAME[k] && k !== "price"; }).map(function (k) {
+        var v = x.ch[k]; return k === "mileage" ? "mileage → " + (+v).toLocaleString("pl-PL") + " km" : k === "title" ? "title → “" + esc(String(v)) + "”" : esc(CH_NAME[k]) + " edited";
+      }).join(", ") + '</li>';
+    }).join("") + '</ul></div>';
+  }
   function marketHist(c) {
     var el = $("mkHist"); if (!el) return;
     var key = c.key, hit = infoCache[key];
@@ -746,7 +779,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<span class="hint">From ' + M.n + ' similar cars (' + esc(I.seg || "") + (M.fuel !== "*" ? ", " + esc(FUEL[M.fuel] || M.fuel) : "") + (M.pw ? ", " + ["", "under 75", "75–104", "105–139", "140–189", "190–259", "260+"][M.pw] + " HP" : "") + ', ' + (I.year - 1) + '–' + (I.year + 1) + (M.n_sold ? ", " + M.n_sold + " of them already sold" : "") +
       '), adjusted for this car’s mileage (typical: ' + (+M.km || 0).toLocaleString("pl-PL") + ' km). Half of them ask ' + zl(M.p25) + '–' + zl(M.p75) + (Q.countryOf(c.src) ? ". Abroad: compared with the cost once registered in Poland" : "") + '.</span>';
     else h += '<span class="hint">No market price for this model yet' + (I.seg ? " (" + esc(I.seg) + ")" : "") + ': it needs at least 6 similar cars. Updated every hour.</span>';
-    var pts = I.prices || [];
+    var pts = I.prices || [], ar = c.arch;
+    if (ar && ar.prices && ar.prices.length > pts.length) pts = ar.prices.map(function (p) { return [p.at, p.price]; });
+    if (ar && ar.first_seen && (!days || daysAgo(new Date(ar.first_seen).toISOString()) > days)) days = daysAgo(new Date(ar.first_seen).toISOString());
     h += '<div><b>Price history</b> <span class="hint">' + (pts.length > 1 ? (pts.length - 1) + " change" + (pts.length > 2 ? "s" : "") + ", first " + zl(pts[0][1]) : "no change") + ' · listed ' + (days == null ? "?" : days + " day" + (days === 1 ? "" : "s")) + (c.fresh === false ? " or longer (it was already listed when the server first saw it)" : "") + '</span></div>' + (pts.length > 1 ? priceChart(pts, c.price) : "");
     if (S.n_timed >= 5) {
       var band = deal == null ? null : deal <= -5 ? "below" : deal >= 5 ? "above" : "around", B = band && S.bands && S.bands[band];
@@ -761,6 +796,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
         '<ul class="why">' + o.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' +
         '<details><summary>Offer message to the seller</summary><pre>' + esc(msg) + '</pre><button class="btn small" data-act="copy">Copy</button></details>';
     }
+    h += changesHtml(ar);
     if (I.relist || c.relist) h += '<div class="flags"><div>♻ ' + esc(relistText({ relist: I.relist || c.relist })) + '</div></div>';
     el.innerHTML = h;
   }
@@ -971,8 +1007,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function openCar(c) {
     dc = Object.assign({}, c); dI = 0; $("det").hidden = false; $("det").scrollTop = 0; drawDet();
     clearInterval(dPoll);
+    var arcQ = arcCar(c.key);
     sb.from(CARS).select("*").eq("key", c.key).maybeSingle().then(function (r) {
       if (r.data) dc = Object.assign(dc, r.data);
+      return arcQ.then(function (o) { if (o && dc && dc.key === c.key) arcMerge(dc, o); }, function () {});
+    }).then(function () {
       if (dc.descr && dc.photos && dc.photos.length && dc.specs) return drawDet();
       dc.loading = true; drawDet();
       var app = window.checkerauto, P = window.AutoParse;
