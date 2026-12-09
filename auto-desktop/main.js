@@ -39,7 +39,13 @@ function createWindow() {
     if (url.startsWith("file:") || url.startsWith(WEB_URL)) return;
     e.preventDefault(); shell.openExternal(url);
   });
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    let quiet = false;
+    try { quiet = Date.now() - +fs.readFileSync(HIDDEN_MARK, "utf8") < 15 * 60e3; fs.unlinkSync(HIDDEN_MARK); } catch (e) {}
+    if (!quiet) return win.show();
+    log("restarted after an update: staying in the background");
+    if (process.platform !== "darwin") win.minimize();   // Windows: on the taskbar, not in your face; Mac: hidden, the Dock icon opens it
+  });
   win.on("close", (e) => { if (process.platform === "darwin" && !quitting) { e.preventDefault(); win.hide(); } });
 }
 
@@ -111,6 +117,7 @@ function reloadPage() {
 }
 app.on("browser-window-blur", () => { if (reloadPending && win && !win.isFocused()) setTimeout(() => { if (reloadPending && !win.isFocused()) reloadPage(); }, 1000); });
 setTimeout(checkPage, 20e3);
+const HIDDEN_MARK = path.join(app.getPath("userData"), "start-hidden");
 async function checkUpdate(manual) {
   if (!BUILD) return "Development copy, no updates.";
   if (updating) return "Updating…";
@@ -124,6 +131,8 @@ async function checkUpdate(manual) {
     const n = rel ? parseInt(rel.tag_name.slice(11), 10) : 0;
     if (!(n > BUILD)) return "You have the newest version (build " + BUILD + ").";
     updating = true;
+    // restarting after an update must not pop the window up: if you weren't using it, the new version starts in the background
+    try { if (win && !(win.isVisible() && !win.isMinimized() && win.isFocused())) fs.writeFileSync(HIDDEN_MARK, String(Date.now())); } catch (e) {}
     const asset = rel.assets.find((a) => a.name.endsWith(ext));
     log(`update: build ${BUILD} -> ${n}`);
     const f = path.join(os.tmpdir(), "checkerauto-update" + ext);
@@ -136,7 +145,7 @@ async function checkUpdate(manual) {
       const nw = bundle.replace(/\.app$/, "") + ".new.app";
       const sh = `sleep 2; rm -rf "${nw}" "${bundle}.old"; hdiutil attach -nobrowse -quiet -mountpoint "${mnt}" "${f}" && ditto "${mnt}/CheckerAuto.app" "${nw}" && ` +
         `[ -f "${nw}/Contents/Info.plist" ] && mv "${bundle}" "${bundle}.old" && mv "${nw}" "${bundle}" && rm -rf "${bundle}.old"; ` +
-        `[ -d "${bundle}" ] || mv "${bundle}.old" "${bundle}"; rm -rf "${nw}"; hdiutil detach -quiet "${mnt}"; xattr -cr "${bundle}"; open "${bundle}"`;
+        `[ -d "${bundle}" ] || mv "${bundle}.old" "${bundle}"; rm -rf "${nw}"; hdiutil detach -quiet "${mnt}"; xattr -cr "${bundle}"; open ${fs.existsSync(HIDDEN_MARK) ? "-g " : ""}"${bundle}"`;
       spawn("/bin/bash", ["-c", sh], { detached: true, stdio: "ignore" }).unref();
     } else spawn(f, ["/S", "--force-run"], { detached: true, stdio: "ignore" }).unref();
     setTimeout(() => { quitting = true; app.quit(); }, 1500);
