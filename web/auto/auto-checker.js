@@ -24,7 +24,7 @@
     if (/lpg|cng/.test(t)) return "lpg";
     if (/diesel/.test(t)) return "diesel";
     if (/elektr|electric/.test(t)) return "electric";
-    if (/benzyn|petrol|gasoline/.test(t)) return "petrol";
+    if (/benzyn|benzin|petrol|gasoline/.test(t)) return "petrol";
     return "other";
   }
   function ccOf(e) {
@@ -51,7 +51,7 @@
     if (/hatch|kompakt|compact/.test(t)) return "hatchback";
     return null;
   }
-  function gearCode(g) { var t = norm(g); return /autom/.test(t) ? "automatic" : /manual/.test(t) ? "manual" : null; }
+  function gearCode(g) { var t = norm(g); return /autom/.test(t) ? "automatic" : /manual|handgeschakeld|schalt|manuell/.test(t) ? "manual" : null; }
   function regionName(r) { var t = String(r || "").toLowerCase().trim(); return Q.REGIONS.indexOf(t) >= 0 ? t : (Q.REGIONS.find(function (x) { return norm(x) === norm(t); }) || null); }
 
   // ---- reading listings out of a search page (Otomoto and most modern sites keep them as JSON in the page) ----
@@ -416,14 +416,56 @@
     Autoplac: { url: function (p) { return "https://autoplac.pl/oferty/samochody-osobowe" + (p > 1 ? "?p=" + p : ""); }, max: 400 },
     Gratka: { url: function (p) { return "https://motogratka.pl/motoryzacja/osobowe" + (p > 1 ? "?page=" + p : ""); }, max: 400 },
     Sprzedajemy: { url: function (p) { return "https://sprzedajemy.pl/motoryzacja/samochody-osobowe" + (p > 1 ? "?offset=" + (p - 1) * 30 : ""); }, max: 300 },
-    AutoScout24: { url: function (p) { return "https://www.autoscout24.pl/lst?sort=age&desc=1&cy=PL" + (p > 1 ? "&page=" + p : ""); }, max: 20 }
+    AutoScout24: { url: function (p) { return "https://www.autoscout24.pl/lst?sort=age&desc=1&cy=PL" + (p > 1 ? "&page=" + p : ""); }, max: 20 },
+    // classifieds abroad (mostly private sellers): their own readers below; cc = country (landed cost, "Where the car is")
+    "Marktplaats NL": { cc: "NL", lane: "marktplaats", page: function (p) { return hzPage("Marktplaats NL", p); }, max: 200 },
+    "2dehands BE": { cc: "BE", lane: "2dehands", page: function (p) { return hzPage("2dehands BE", p); }, max: 200 },
+    "willhaben AT": { cc: "AT", lane: "willhaben", page: function (p) { return whPage(p); }, max: 200 }
   };
+  // ---- Marktplaats (NL) and 2dehands (BE): one platform, the listings sit in the page's __NEXT_DATA__ ----
+  function nextData(html) { var m = String(html).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/); try { return m ? JSON.parse(m[1]) : null; } catch (e) { return null; } }
+  var HZ = { "Marktplaats NL": { host: "https://www.marktplaats.nl", id: "mp" }, "2dehands BE": { host: "https://www.2dehands.be", id: "2dh" } };
+  function digits(v) { var t = String(v == null ? "" : v).replace(/\D/g, ""); return t ? +t : null; }   // "85.000 km" -> 85000
+  async function hzPage(name, p) {
+    var S = HZ[name], url = S.host + "/l/auto-s/" + (p > 1 ? "p/" + p + "/" : ""), d = nextData(await getPage(url));
+    var R = d && d.props && d.props.pageProps && d.props.pageProps.searchRequestAndResponse;
+    if (!R || !Array.isArray(R.listings)) throw new Error("no listings in the page (layout changed?)");
+    return R.listings.map(function (l) {
+      var a = {}; (l.attributes || []).concat(l.extendedAttributes || []).forEach(function (x) { if (x && x.key && x.value != null) a[x.key] = String(x.value); });
+      var pi = l.priceInfo || {}, eur = (pi.priceCents || 0) / 100;
+      if (eur < 300 || /SEE_DESCRIPTION|ON_REQUEST|RESERVED|EXCHANGE|FREE|NOTK/.test(pi.priceType || "") || !l.vipUrl) return null;
+      var specs = {}; Object.keys(a).forEach(function (k) { if (a[k].length < 80) specs[k] = a[k]; });
+      var ph = (l.pictures || [])[0] || {};
+      return { src: name, id: S.id + ":" + l.itemId, title: l.title, url: S.host + l.vipUrl, price: Math.round(eur * EUR), city: l.location && l.location.cityName || null, region: null,
+        make: pick(a, /^(brand|make|merk)$/i), model: pick(a, /^model$/i), year: num(pick(a, /constructionyear|^year$|bouwjaar/i)), mileage: digits(pick(a, /mileage|kilometer|kmstand/i)),
+        fuel: pick(a, /fuel|brandstof/i), gearbox: pick(a, /transmission|gear|transmissie/i), power: pick(a, /power|vermogen/i), engine: pick(a, /enginecapacity|engine_size|cilinderinhoud/i), body: pick(a, /body|carrosserie/i),
+        specs: specs, image: ph.largeUrl || ph.mediumUrl || ph.url || null };
+    }).filter(function (c) { return c && c.title; });
+  }
+  // ---- willhaben (AT): listings in __NEXT_DATA__ (searchResult.advertSummaryList), key facts in dmpParameters ----
+  async function whPage(p) {
+    var url = "https://www.willhaben.at/iad/gebrauchtwagen/auto/gebrauchtwagenboerse?rows=30" + (p > 1 ? "&page=" + p : ""), d = nextData(await getPage(url));
+    var A = d && d.props && d.props.pageProps && d.props.pageProps.searchResult && d.props.pageProps.searchResult.advertSummaryList;
+    if (!A || !Array.isArray(A.advertSummary)) throw new Error("no listings in the page (layout changed?)");
+    var first = function (v) { return Array.isArray(v) ? v[0] : v; };
+    return A.advertSummary.map(function (o) {
+      var m = o.dmpParameters || {}, at = {}; ((o.attributes || {}).attribute || []).forEach(function (x) { if (x && x.name && x.values) at[x.name] = x.values[0]; });
+      var eur = num(m.price || at.PRICE), seo = at.SEO_URL, img = ((o.advertImageList || {}).advertImage || [])[0] || {};
+      if (!eur || eur < 300) return null;
+      var specs = {}; Object.keys(at).forEach(function (k) { if (!/HEADING|DESCRIPTION|BODY_DYN|SEO_URL|IMAGE|URL|ADDRESS/i.test(k) && String(at[k]).length < 80) specs[k] = String(at[k]); });
+      return { src: "willhaben AT", id: "wh:" + o.id, title: first(m.heading) || at.HEADING || o.description, url: seo ? "https://www.willhaben.at/iad/" + String(seo).replace(/^\//, "") : "https://www.willhaben.at/iad/object?adId=" + o.id,
+        price: Math.round(eur * EUR), city: first(m.city) || at.LOCATION || null, region: null, make: first(m.make), model: first(m.model), year: num(m.registrationfirstyear || at.YEAR_MODEL),
+        mileage: digits(m.mileage || at.MILEAGE), fuel: first(m.fuel), gearbox: first(m.transmission), power: m.effect ? m.effect + " PS" : null, specs: specs,
+        image: img.mainImageUrl || img.referenceImageUrl || null };
+    }).filter(function (c) { return c && c.title; });
+  }
   async function sitePage(name, p) {
+    if (SITES[name].page) return SITES[name].page(p);
     var url = SITES[name].url(p), host = new URL(url).hostname.replace(/^www\./, "");
     return extractListings(name, await getPage(url), url).filter(function (c) { return new URL(c.url).hostname.replace(/^www\./, "") === host && c.url !== url; })
       .map(function (c) { c.id = name.toLowerCase() + ":" + (/^[0-9a-f-]{6,}$|^\d+$/i.test(c.id) ? c.id : c.url.replace(/^https:\/\/[^/]+/, "").replace(/[?#].*$/, "")); return c; });
   }
-  // Cars abroad (AutoScout24 per country), newest first, walked through price bands (AutoScout24 shows max 20 pages per search)
+  // Cars abroad (AutoScout24 per country; Marktplaats NL, 2dehands BE, willhaben AT have own readers in SITES), newest first, walked through price bands (AutoScout24 shows max 20 pages per search)
   var AS_CY = { DE: "D", AT: "A", NL: "NL", BE: "B" };
   async function abroadPage(cc, band, p) {
     var url = "https://www.autoscout24.pl/lst?sort=age&desc=1&atype=C&cy=" + AS_CY[cc] + (p > 1 ? "&page=" + p : "") +
@@ -431,6 +473,7 @@
     return extractListings("AutoScout24 " + cc, await getPage(url), url).filter(function (c) { return /autoscout24\./.test(c.url) && c.url !== url; })
       .map(function (c) { c.id = "autoscout24:" + (/^[0-9a-f-]{6,}$|^\d+$/i.test(c.id) ? c.id : c.url.replace(/^https:\/\/[^/]+/, "").replace(/[?#].*$/, "")); return c; });
   }
+  if (window.AutoParse) window.AutoParse.sitePage = sitePage;   // tests (tools/auto-test)
   async function linkPage(link) {
     var host = new URL(link).hostname.replace(/^www\./, "");
     return extractListings(host, await getPage(link), link).map(function (c) { c.id = host + ":" + c.id; return c; });
@@ -463,8 +506,10 @@
       var p = st.olx || (st.olx = { b: 0, off: 0 }); if (p.b >= bands.length) { p.b = 0; p.off = 0; p.laps = (p.laps || 0) + 1; }
       return olxPage(bands[p.b], p.off);
     } });
+    var abroadOn = Array.isArray(cfg.abroad) ? cfg.abroad : ["DE", "AT", "NL", "BE"];
     Object.keys(SITES).forEach(function (name) {
-      var lane = name === "AutoScout24" ? "autoscout24" : name.toLowerCase();
+      if (SITES[name].cc && abroadOn.indexOf(SITES[name].cc) < 0) return;
+      var lane = SITES[name].lane || (name === "AutoScout24" ? "autoscout24" : name.toLowerCase());
       steps.push({ s: name, lane: lane, run: function () { return sitePage(name, 1); } });
       steps.push({ s: name, lane: lane, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
     });
@@ -525,6 +570,7 @@
   // ---- read the full listing of cars your tabs show, so damage written only in the description is known before you see them ----
   function laneOf(src) {
     src = String(src || ""); if (/^AutoScout24/.test(src)) return "autoscout24";
+    if (SITES[src] && SITES[src].lane) return SITES[src].lane;
     return { Otomoto: "otomoto", OLX: "olx", Autoplac: "autoplac", Gratka: "gratka", Sprzedajemy: "sprzedajemy" }[src] || null;
   }
   var detQ = {}, detKeys = {}, detAt = 0;
@@ -533,7 +579,7 @@
     var names = Object.keys(lanes);
     for (var i = 0; i < names.length; i++) {
       var l = names[i], q = detQ[l] || (detQ[l] = []); if (q.length >= 50) continue;
-      var srcs = ["Otomoto", "OLX", "Autoplac", "Gratka", "Sprzedajemy", "AutoScout24", "AutoScout24 DE", "AutoScout24 AT", "AutoScout24 NL", "AutoScout24 BE"].filter(function (n) { return laneOf(n) === l; }); if (!srcs.length) continue;
+      var srcs = ["Otomoto", "OLX", "Autoplac", "Gratka", "Sprzedajemy", "AutoScout24", "AutoScout24 DE", "AutoScout24 AT", "AutoScout24 NL", "AutoScout24 BE", "Marktplaats NL", "2dehands BE", "willhaben AT"].filter(function (n) { return laneOf(n) === l; }); if (!srcs.length) continue;
       var r = await sb.from("cars").select("*").in("src", srcs).is("descr", null).gte("last_seen", new Date(Date.now() - 2 * 864e5).toISOString()).order("first_seen", { ascending: false }).limit(100);
       (r.data || []).forEach(function (c) { if (detKeys[c.key] || q.length >= 150) return; detKeys[c.key] = 1; q.push(c); });
     }

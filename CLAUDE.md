@@ -15,7 +15,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 |---|---|
 | `web/auto/index.html` | The whole page: CSS (top), HTML panels (`#login`, header, `#setp` Settings, `#selp` Selected, `#cm` right-click menu, `#det` car page, `#lb` photo viewer), then one script. Script sections: state+helpers, tabs, car tabs/windows, filter form, make/model picker, results (search/draw), car card bits, AI verdicts, car page (openCar/drawDet), right-click menu, photo viewer, database status, Settings panel, Selected, Excel export, startup. |
 | `web/auto/auto-checker.js` | `AutoParse` (listing parsers, `inspect` condition/red flags, `vinInfo`, `fuelUse`, `listingDetails`) + the crawler that runs only on the home server: sources (`SITES`, otoPage, olxPage, abroadPage), `plan()` steps/lanes, `runStep` (errors, pauses, laps), detail reading, Claude verdict jobs. |
-| `web/auto/query.js` | `AutoQuery`: `apply(qb, f)` turns a tab's filters into the Supabase query, `describe`, `landed` (import cost), `countryOf`, `REGIONS`. |
+| `web/auto/query.js` | Abroad = src "<site> <CC>" (`ABROAD_SITES`, SQL pattern `' (DE|AT|NL|BE)$'`). `AutoQuery`: `apply(qb, f)` turns a tab's filters into the Supabase query, `describe`, `landed` (import cost), `countryOf`, `REGIONS`. |
 | `web/auto/i18n.js` | Polish. Dictionary `D` (exact English text -> Polish) and regex list `R`. **Every new UI string needs an entry**; text is matched trimmed, per text node (MutationObserver translates live). |
 | `web/auto/models.js` | Makes/models list for the picker. |
 | `web/db.js` | Supabase login + `getSetting/setSetting` (shared with Okazje). |
