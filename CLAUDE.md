@@ -25,6 +25,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 
 | `server/archive.mjs` | Home server's own archive (SQLite `~/.okazje/archive.db`, Node built-in `node:sqlite`): latest full copy of every car, every changed version, every price, gone/why; forever. Fed by `arch()` in auto-checker.js (bridge `okazje.archive`), first copy from Supabase on start (resumable). Read-only API on 127.0.0.1:8790 (`/car`, `/cars`, `/stats`, needs `?k=` key from `~/.okazje/archive-key`). |
 | (slim copy) | Supabase keeps a short copy: trigger `cars_before` cuts descr to 400 chars + "…", specs to 16 keys (VIN kept), photos to 8 (`car_slim_*`); the full ones live only in the archive. Server `details()` reads full from `okazje.archiveGet`. |
+| `server/mac-backup.sh` | Weekly copy of the archive to the Mac (launchd, Sundays 12:00) from `~/.okazje/archive-backup.db`, which `archive.snapshot()` makes every 3 days (`vacuum into`). |
 | `server/tunnel.mjs` | Cloudflare quick tunnel (cloudflared in `~/.okazje/bin`, no sudo) -> saves `{url,k}` to setting `autoArchive`; friends get it via RPC `car_archive()`. Page: `arcCar()` merges longer description/photos, full price history, "What the seller changed". |
 | `supabase/places.csv` | Polish towns with coordinates (GeoNames), loaded by the Database update workflow; rebuild with `tools/places/make_places.py`. |
 | `.github/workflows/market.yml` | Hourly `car_market_refresh()`: archives cars unseen 10+ days, recomputes market medians and every car's `fair`/`deal`. |
