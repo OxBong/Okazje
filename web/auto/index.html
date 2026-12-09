@@ -743,7 +743,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (I.err) { el.innerHTML = '<span class="hint">The market memory needs a database update (it runs by itself after an update).</span>'; return; }
     var h = "", M = I.market, S = I.sold || {}, fair = I.fair || c.fair, deal = I.deal != null ? I.deal : c.deal, days = daysAgo(I.first_seen || c.first_seen);
     if (M && fair) h += '<div class="hl"><b class="' + (deal <= -5 ? "good" : deal >= 8 ? "bad" : "") + '">' + (deal <= -1 ? (-deal) + "% under the market" : deal >= 1 ? deal + "% over the market" : "At the market price") + '</b> · fair price ≈ ' + zl(fair) + '</div>' +
-      '<span class="hint">From ' + M.n + ' similar cars (' + esc(I.seg || "") + (M.fuel !== "*" ? ", " + esc(FUEL[M.fuel] || M.fuel) : "") + ', ' + (I.year - 1) + '–' + (I.year + 1) + (M.n_sold ? ", " + M.n_sold + " of them already sold" : "") +
+      '<span class="hint">From ' + M.n + ' similar cars (' + esc(I.seg || "") + (M.fuel !== "*" ? ", " + esc(FUEL[M.fuel] || M.fuel) : "") + (M.pw ? ", " + ["", "under 75", "75–104", "105–139", "140–189", "190–259", "260+"][M.pw] + " HP" : "") + ', ' + (I.year - 1) + '–' + (I.year + 1) + (M.n_sold ? ", " + M.n_sold + " of them already sold" : "") +
       '), adjusted for this car’s mileage (typical: ' + (+M.km || 0).toLocaleString("pl-PL") + ' km). Half of them ask ' + zl(M.p25) + '–' + zl(M.p75) + (Q.countryOf(c.src) ? ". Abroad: compared with the cost once registered in Poland" : "") + '.</span>';
     else h += '<span class="hint">No market price for this model yet' + (I.seg ? " (" + esc(I.seg) + ")" : "") + ': it needs at least 6 similar cars. Updated every hour.</span>';
     var pts = I.prices || [];
