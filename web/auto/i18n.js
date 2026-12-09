@@ -93,6 +93,7 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^Couldn’t load more: (.+)$/, "Nie udało się wczytać więcej: $1"],
     [/^Short version \(the home server is off right now\)\. The full text is on (.+)\.$/, "Skrócona wersja (serwer domowy jest teraz wyłączony). Pełny tekst jest na $1."],
     [/^(\d{1,2}\.\d{1,2}\.\d{4}): ((?:mileage|title|description|photos|year|town|details|power|engine|fuel) .*)$/, function (m, d, t) { return d + ": " + t.replace(/^mileage →|, mileage →/g, function (x) { return x.replace("mileage", "przebieg"); }).replace(/^title →|, title →/g, function (x) { return x.replace("title", "tytuł"); })
       .replace(/(description|photos|year|town|details|power|engine|fuel) edited/g, function (x, k) { return ({ description: "opis", photos: "zdjęcia", year: "rocznik", town: "miejscowość", details: "dane", power: "moc", engine: "silnik", fuel: "paliwo" })[k] + " zmienione"; }); }],
@@ -155,16 +156,16 @@
     for (var i = 0; i < R.length; i++) if (R[i][0].test(k)) return t.replace(k, k.replace(R[i][0], R[i][1]));
     return t;
   }
-  var busy = false;
-  function walk(root) {
-    if (lang !== "pl" || busy) return; busy = true;
+  var busy = false, mine = new WeakMap();   // mine: text we wrote ourselves, never translated again (no loops)
+  function walk(root, noOptions) {
+    if (lang !== "pl" || busy || !root) return; busy = true;
     try {
       var it = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode && n.parentNode.nodeName; return p === "SCRIPT" || p === "STYLE" || p === "TEXTAREA" || p === "PRE" ? 2 : 1; } }), n;
-      while ((n = it.nextNode())) { var v = tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; }
+      while ((n = it.nextNode())) { if (mine.get(n) === n.nodeValue) continue; var v = tr(n.nodeValue); if (v !== n.nodeValue) { n.nodeValue = v; mine.set(n, v); } }
       (root.querySelectorAll ? root.querySelectorAll("[placeholder],[title],[aria-label]") : []).forEach(function (el) {
         ["placeholder", "title", "aria-label"].forEach(function (a) { var v = el.getAttribute(a); if (v) { var t = tr(v); if (t !== v) el.setAttribute(a, t); } });
       });
-      document.querySelectorAll("option").forEach(function (o) { var t = tr(o.textContent); if (t !== o.textContent) o.textContent = t; });
+      if (!noOptions) document.querySelectorAll("option").forEach(function (o) { var t = tr(o.textContent); if (t !== o.textContent) o.textContent = t; });
     } finally { busy = false; }
   }
   function start() {
@@ -172,7 +173,13 @@
     walk(document.body);
     new MutationObserver(function (ms) {
       if (lang !== "pl") return;
-      ms.forEach(function (m) { if (m.type === "characterData") walk(m.target.parentNode || document.body); else m.addedNodes.forEach(function (n) { walk(n.nodeType === 1 ? n : n.parentNode || document.body); }); });
+      var roots = [], opt = false;   // one pass per batch; the option list only when options changed
+      ms.forEach(function (m) {
+        if (m.type === "characterData") { if (mine.get(m.target) !== m.target.nodeValue) roots.push(m.target.parentNode); }
+        else m.addedNodes.forEach(function (n) { var r = n.nodeType === 1 ? n : n.parentNode; roots.push(r); if (r && (r.nodeName === "SELECT" || r.nodeName === "OPTION" || (r.querySelector && r.querySelector("option")))) opt = true; });
+      });
+      roots.filter(function (r, i) { return r && roots.indexOf(r) === i && !roots.some(function (o, j) { return j !== i && o && o !== r && o.contains && o.contains(r); }); }).forEach(function (r) { walk(r, true); });
+      if (opt) walk(document.createElement("div"));
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
     if (!localStorage.autoLang) {   // first start: choose the language
       var d = document.createElement("div");
