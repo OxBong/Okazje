@@ -106,6 +106,7 @@ export async function openArchive(log) {
       A.setMeta("backfill_done", new Date().toISOString());
       log("archive: copied " + n + " cars from Supabase; " + JSON.stringify(A.stats()));
     },
+    get(key) { try { const o = q.get.get(key); return o ? unpack(o.data) : null; } catch (e) { return null; } },
     car(key) {
       const o = q.get.get(key); if (!o) return null;
       const vers = db.prepare("select at, data from versions where key = ? order by at").all(key).map((v) => ({ at: v.at, data: unpack(v.data) }));

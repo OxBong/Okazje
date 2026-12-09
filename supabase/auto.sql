@@ -249,6 +249,24 @@ drop view if exists car_prices_shared; create view car_prices_shared as select *
 revoke all on car_sold_shared, car_prices_shared from anon, authenticated;
 grant select on car_sold_shared, car_prices_shared to authenticated;
 
+-- ---- slim copy: the home server's archive (server/archive.mjs) keeps the full description/details/photos forever;
+-- Supabase keeps a short version so it stays under the free 500 MB (the app reads the full one from the server) ----
+create or replace function car_slim_specs(sp jsonb) returns jsonb language sql immutable as $$
+  select case when sp is null or jsonb_typeof(sp) <> 'object' then sp else coalesce((select jsonb_object_agg(key, left(value, 60)) from (
+    select key, value, row_number() over (order by (lower(key) ~ '(^|[^a-z])vin([^a-z]|$)') desc, length(value)) r from jsonb_each_text(sp)) x
+    where r <= 16 or lower(key) ~ '(^|[^a-z])vin([^a-z]|$)'), '{}'::jsonb) end $$;
+create or replace function car_slim_descr(d text) returns text language sql immutable as $$
+  select case when length(d) > 420 then left(d, 400) || '…' else d end $$;
+create or replace function car_slim_batch(lim int default 5000) returns int language plpgsql as $$
+declare cnt int;
+begin
+  with l as (select key, user_id from cars where length(descr) > 420 or (specs is not null and jsonb_typeof(specs) = 'object' and (select count(*) from jsonb_object_keys(specs)) > 16)
+    or jsonb_array_length(case when jsonb_typeof(photos) = 'array' then photos else '[]' end) > 8 limit lim for update skip locked),
+  u as (update cars c set descr = c.descr from l where c.user_id = l.user_id and c.key = l.key returning 1)   -- the before trigger slims it
+  select count(*) into cnt from u; return cnt;
+end $$;
+revoke all on function car_slim_batch(int) from public, anon, authenticated;
+
 -- ---- triggers on cars ----
 create or replace function cars_before() returns trigger language plpgsql as $$
 declare g record;
@@ -258,6 +276,8 @@ begin
     select * into g from car_geo(new.city, new.region, new.src); new.lat := g.lat; new.lon := g.lon; new.geo_q := g.q;
   end if;
   if tg_op = 'UPDATE' then new.fresh := coalesce(old.fresh, new.fresh); end if;   -- "found on a newest page" is decided once
+  new.descr := car_slim_descr(new.descr); new.specs := car_slim_specs(new.specs);
+  if jsonb_typeof(new.photos) = 'array' and jsonb_array_length(new.photos) > 8 then new.photos := (select jsonb_agg(v) from (select v from jsonb_array_elements(new.photos) with ordinality e(v, i) order by i limit 8) x); end if;
   return new;
 end $$;
 drop trigger if exists cars_before on cars;

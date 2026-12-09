@@ -35,6 +35,7 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   ok("car page opens", await pg.locator("#det").isVisible());
   const hist = await pg.locator("#mkHist").innerText();
   ok("market memory on car page", /fair price/.test(hist) && /What to offer/.test(hist) && /half within 21 days/.test(hist));
+  ok("short copy hint only when server is off", !/Short version/.test(await pg.locator("#detDesc").innerText()));
   ok("archive: full description", /FULL ARCHIVE DESCRIPTION/.test(await pg.locator("#detDesc").innerText()));
   ok("archive: seller changes + longer history", /What the seller changed/.test(hist) && /mileage → 149/.test(hist) && /2 changes/.test(hist));
   ok("price chart", (await pg.locator("#mkHist svg path").count()) === 1);
