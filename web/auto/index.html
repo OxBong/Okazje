@@ -185,6 +185,12 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .setgrid .sheet { grid-template-columns: minmax(0,1fr); align-content: start; }
 .setgrid .f, .setgrid .f.s6 { grid-column: auto; }
 .det { position: fixed; inset: 0; z-index: 45; background: var(--bg); overflow-y: auto; }
+.det.intab { top: calc(var(--topH, 58px) + var(--tabsH, 40px)); z-index: 3; }
+.tab.cartab span::before { content: "🚗 "; }
+.cm { position: fixed; z-index: 80; min-width: 220px; background: var(--panel, #111821); border: 1px solid var(--line); border-radius: 10px; padding: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.cm button { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--ink); font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.cm button:hover { background: rgba(255,255,255,.08); }
+.cm hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 .det-top { position: sticky; top: 0; z-index: 2; background: rgba(5,8,13,.9); backdrop-filter: blur(14px); padding: 10px 16px; }
 .det-top > div { max-width: 1180px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .det-in { max-width: 1180px; margin: 0 auto; padding: 8px 16px 56px; display: grid; grid-template-columns: minmax(0,1.35fr) minmax(0,1fr); gap: 22px; align-items: start; }
@@ -348,6 +354,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   <div class="cmpwrap"><table class="cmp" id="selTable"></table></div>
 </div></div>
 
+<div class="cm" id="cm" hidden></div>
 <div class="det" id="det" hidden>
   <div class="det-top"><div><button class="btn small" id="detBack">‹ Back</button><a class="btn small primary" id="detOpen" target="_blank" rel="noopener">Open on site</a></div></div>
   <div class="det-in">
@@ -379,11 +386,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 
   // ---- tabs ----
   var saveT = null;
-  function saveTabs() { clearTimeout(saveT); saveT = setTimeout(function () { DB.setSetting("autoTabs", tabs).catch(function (e) { toast("Couldn't save: " + e.message); }); }, 700); }
+  function saveTabs() {
+    localStorage.autoCarTabs = JSON.stringify(tabs.filter(function (t) { return t.car; }));
+    clearTimeout(saveT); saveT = setTimeout(function () { DB.setSetting("autoTabs", tabs.filter(function (t) { return !t.car; })).catch(function (e) { toast("Couldn't save: " + e.message); }); }, 700);
+  }
   function tabTitle(t) { return t.name || (t.f.q ? t.f.q : t.f.max ? "Up to " + zl(t.f.max) : "New search"); }
   function drawTabs() {
     $("tabs").innerHTML = tabs.map(function (t) {
-      return '<button class="tab' + (t === cur ? " on" : "") + '" data-id="' + t.id + '"><span>' + esc(tabTitle(t)) + '</span>' + (t === cur ? '<i data-ren="1" class="ren" title="Rename tab">✎</i>' : "") + (t.auto ? "<b>AI</b>" : "") + (tabs.length > 1 ? '<i data-x="1" aria-label="Close tab">×</i>' : "") + '</button>';
+      return '<button class="tab' + (t === cur ? " on" : "") + (t.car ? " cartab" : "") + '" data-id="' + t.id + '"><span>' + esc(tabTitle(t)) + '</span>' + (t === cur ? '<i data-ren="1" class="ren" title="Rename tab">✎</i>' : "") + (t.auto ? "<b>AI</b>" : "") + (t.car || tabs.filter(function (x) { return !x.car; }).length > 1 ? '<i data-x="1" aria-label="Close tab">×</i>' : "") + '</button>';
     }).join("") + '<button class="newtab" id="plus" aria-label="New tab">+</button>';
   }
   // rename a tab right on the tab bar: ✎ on the open tab, or double-click any tab
@@ -407,14 +417,29 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var b = e.target.closest(".tab"); if (!b) return;
     var t = tabs.find(function (x) { return x.id === b.dataset.id; });
     if (e.target.dataset.ren) return renameTab(b, t);
-    if (e.target.dataset.x) {
-      var i = tabs.indexOf(t); tabs.splice(i, 1); saveTabs();
-      if (t === cur) open(tabs[Math.max(0, i - 1)]); else drawTabs();
-      return;
-    }
+    if (e.target.dataset.x) return closeTab(t);
     if (t !== cur) open(t);
   };
+  function closeTab(t) {
+    var i = tabs.indexOf(t); if (i < 0 || tabs.filter(function (x) { return !x.car; }).length < 2 && !t.car) return;
+    tabs.splice(i, 1); saveTabs();
+    if (t === cur) open(tabs[Math.max(0, i - 1)]); else drawTabs();
+  }
+  // ---- a car in its own tab (like a browser tab: only on this computer) or its own window ----
+  function carSnap(c) { var o = {}; Object.keys(c).forEach(function (k) { if (["descr", "photos", "specs", "loading"].indexOf(k) < 0) o[k] = c[k]; }); return o; }
+  function carTab(c, go) {
+    var t = tabs.find(function (x) { return x.car === c.key; });
+    if (!t) { t = { id: uid(), car: c.key, c: carSnap(c), name: c.title.slice(0, 40), f: {}, created: new Date().toISOString() }; tabs.splice(tabs.indexOf(cur) + 1, 0, t); saveTabs(); }
+    if (go) open(t); else { drawTabs(); toast("Opened in a new tab"); }
+  }
+  function carWindow(c) {
+    var w = window.open(location.href.split("#")[0] + "#car=" + encodeURIComponent(c.key), "car-" + c.key.replace(/\W/g, "_"));
+    if (!w) carTab(c, true);
+  }
   function open(t) {
+    if (dc && !$("det").hidden) { $("det").hidden = true; dc = null; clearInterval(dPoll); }
+    $("det").classList.remove("intab"); if (!/^#car=/.test(location.hash)) $("detBack").textContent = t.car ? "× Close tab" : "‹ Back";
+    if (t.car) { cur = t; localStorage.autoTab = t.id; drawTabs(); $("det").classList.add("intab"); openCar(t.c); return; }
     if (t.sort) { $("sort").value = t.sort; delete t.sort; saveTabs(); }   // a compare tab starts cheapest first
     cur = t; localStorage.autoTab = t.id; drawTabs();
     var f = t.f;
@@ -856,7 +881,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       }, 3000);
     });
   }
-  $("detBack").onclick = function () { var out = dc && !fits(dc) ? dc : null; $("det").hidden = true; dc = null; clearInterval(dPoll); draw(); if (out) toast("Removed from this list: the listing says it\u2019s " + COND_WHY[out.cond]); };
+  $("detBack").onclick = function () {
+    if (cur && cur.car) return closeTab(cur);
+    if (/^#car=/.test(location.hash) && window.opener) return window.close(); var out = dc && !fits(dc) ? dc : null; $("det").hidden = true; dc = null; clearInterval(dPoll); draw(); if (out) toast("Removed from this list: the listing says it\u2019s " + COND_WHY[out.cond]); };
   $("detBig").onclick = function (e) {
     var ph = dc.photos && dc.photos.length ? dc.photos : [dc.image];
     if (e.target.dataset.d) { dI = (dI + +e.target.dataset.d + ph.length) % ph.length; return drawDet(); }
@@ -876,7 +903,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       t.sort = "price"; tabs.push(t); saveTabs(); drawTabs(); toast("Added a tab: " + t.name + ". You stay here.");
     }
   };
-  document.addEventListener("keydown", function (e) { if (!$("det").hidden && $("lb").hidden && e.key === "Escape") $("detBack").onclick(); });
+  document.addEventListener("keydown", function (e) { if (!$("det").hidden && $("lb").hidden && $("cm").hidden && e.key === "Escape" && !(cur && cur.car)) $("detBack").onclick(); });
 
   $("grid").onclick = function (e) {
     var el = e.target.closest("[data-act]"); if (!el) return;
@@ -892,6 +919,43 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }
     if (a === "ask") askAI(c);
     if (a === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
+  };
+  // ---- right click on a car: open it in a new tab / window, on the site, copy the link ----
+  function carMenu(e, c, where) {
+    e.preventDefault();
+    var m = $("cm"), sel1 = isSel(c.key), items = [
+      ["open", "Open"], ["tab", "Open in new tab"], ["win", "Open in new window"], ["site", "Open on " + c.src], null,
+      ["copy", "Copy link"], ["pick", sel1 ? "★ Unselect" : "☆ Select"]].concat(where === "grid" ? [["hide", "Hide"]] : []);
+    m.innerHTML = items.map(function (i) { return i ? '<button data-m="' + i[0] + '">' + esc(i[1]) + '</button>' : "<hr>"; }).join("");
+    m.hidden = false;
+    var x = Math.min(e.clientX, innerWidth - m.offsetWidth - 6), y = Math.min(e.clientY, innerHeight - m.offsetHeight - 6);
+    m.style.left = Math.max(6, x) + "px"; m.style.top = Math.max(6, y) + "px";
+    m.onclick = function (ev) {
+      var a = ev.target.dataset.m; if (!a) return; m.hidden = true;
+      if (a === "open") { if (where === "sel" && location.hash === "#selected") return carWindow(c); return openCar(c); }
+      if (a === "tab") return location.hash === "#selected" ? carWindow(c) : carTab(c, false);
+      if (a === "win") return carWindow(c);
+      if (a === "site") return window.open(c.url, "_blank", "noopener");
+      if (a === "copy") return navigator.clipboard.writeText(c.url).then(function () { toast("Copied"); });
+      if (a === "pick") return selToggle(c, function () { draw(); if (!$("selp").hidden) selDraw(); });
+      if (a === "hide") { hidden[c.key] = 1; saveHidden(); cars = cars.filter(function (x) { return x.key !== c.key; }); var art = document.querySelector('.car[data-key="' + CSS.escape(c.key) + '"]'); if (art) art.remove(); toast("Hidden. Settings > Car database can bring hidden cars back."); }
+    };
+  }
+  function cmClose() { $("cm").hidden = true; }
+  document.addEventListener("click", function (e) { if (!e.target.closest("#cm")) cmClose(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") cmClose(); });
+  window.addEventListener("blur", cmClose); window.addEventListener("resize", cmClose); document.addEventListener("scroll", cmClose, true);
+  $("grid").oncontextmenu = function (e) {
+    var art = e.target.closest(".car"); if (!art || e.target.closest("a, details, pre")) return;
+    var c = cars.find(function (x) { return x.key === art.dataset.key; }); if (c) carMenu(e, c, "grid");
+  };
+  $("grid").onauxclick = function (e) {   // middle click = new tab, like a browser
+    if (e.button !== 1) return; var el = e.target.closest("[data-act=open]"); if (!el) return;
+    var art = el.closest(".car"), c = art && cars.find(function (x) { return x.key === art.dataset.key; }); if (c) { e.preventDefault(); carTab(c, false); }
+  };
+  $("selTable").oncontextmenu = function (e) {
+    var td = e.target.closest("td.top[data-key]"); if (!td || e.target.closest("a")) return;
+    var c = sel.find(function (s) { return s.key === td.dataset.key; }); if (c) carMenu(e, c, "sel");
   };
   // ---- photo viewer ----
   var lbList = [], lbI = 0;
@@ -1146,7 +1210,13 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       return loadAI();
     }).then(function () { setTimeout(autoLocal, 60e3); return DB.getSetting("autoTabs"); }).then(function (t) {
       tabs = Array.isArray(t) && t.length ? t : [newTab()];
-      open(tabs.find(function (x) { return x.id === localStorage.autoTab; }) || tabs[0]);
+      try { tabs = tabs.concat(JSON.parse(localStorage.autoCarTabs || "[]").filter(function (x) { return x && x.car && x.c; })); } catch (e) {}
+      var wk = /^#car=/.test(location.hash) ? decodeURIComponent(location.hash.slice(5)) : null;
+      open(tabs.find(function (x) { return x.id === localStorage.autoTab && !(wk && x.car); }) || tabs[0]);
+      if (wk) sb.from(CARS).select("*").eq("key", wk).maybeSingle().then(function (r) {
+        if (!r.data) return toast("This car isn\u2019t in the list any more");
+        document.title = r.data.title + " · CheckerAuto"; $("detBack").textContent = "× Close window"; openCar(r.data);
+      });
     });
     status(); setInterval(status, 60e3);
     selBadge();

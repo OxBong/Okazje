@@ -20,18 +20,21 @@ function createWindow() {
   });
   // always the newest page: drop the cached copy, ask the site for a fresh one
   win.webContents.session.clearCache().catch(() => {}).then(() => win.loadURL(WEB_URL, { extraHeaders: "pragma: no-cache\ncache-control: no-cache\n" })).catch(() => {});
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    // the "Selected cars" page opens as its own app window (same login); everything else goes to the browser
-    if (/#selected$/.test(url) && (url.startsWith(WEB_URL) || url.startsWith("file:"))) return { action: "allow", overrideBrowserWindowOptions: {
-      width: 1240, height: 820, backgroundColor: "#05080d", title: "CheckerAuto · Selected", autoHideMenuBar: true, icon: path.join(__dirname, "build", "icon.png"),
+  // the "Selected cars" page and a car opened "in new window" open as their own app windows (same login); everything else goes to the browser
+  const openHandler = ({ url }) => {
+    if (/#(selected|car=.+)$/.test(url) && (url.startsWith(WEB_URL) || url.startsWith("file:"))) return { action: "allow", overrideBrowserWindowOptions: {
+      width: 1240, height: 820, backgroundColor: "#05080d", title: /#selected$/.test(url) ? "CheckerAuto · Selected" : "CheckerAuto", autoHideMenuBar: true, icon: path.join(__dirname, "build", "icon.png"),
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false } } };
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: "deny" };
-  });
-  win.webContents.on("did-create-window", (child) => {
-    child.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: "deny" }; });
+  };
+  const watchChild = (child) => {
+    child.webContents.setWindowOpenHandler(openHandler);
+    child.webContents.on("did-create-window", watchChild);
     child.webContents.on("will-navigate", (e, url) => { if (!url.startsWith("file:") && !url.startsWith(WEB_URL)) { e.preventDefault(); shell.openExternal(url); } });
-  });
+  };
+  win.webContents.setWindowOpenHandler(openHandler);
+  win.webContents.on("did-create-window", watchChild);
   win.webContents.on("will-navigate", (e, url) => {
     if (url.startsWith("file:") || url.startsWith(WEB_URL)) return;
     e.preventDefault(); shell.openExternal(url);
