@@ -1,6 +1,9 @@
 // CheckerAuto in Polish: translates the page's English text in place (static and dynamic), chosen in Settings or on first start.
 (function () {
   var D = {
+    "Many cars match": "Pasuje wiele aut",
+    "The car database is busy right now. Try Show more again in a minute.": "Baza aut jest teraz zajęta. Spróbuj „Pokaż więcej” za minutę.",
+    "The car database is busy right now (it recalculates market prices every hour). Press Refresh in a minute.": "Baza aut jest teraz zajęta (co godzinę przelicza ceny rynkowe). Naciśnij Odśwież za minutę.",
     "Abroad (import to Poland)": "Za granicą (import do Polski)", "Account": "Konto", "Add": "Dodaj", "Any": "Dowolna", "Any time": "Kiedykolwiek", "Any model": "Dowolny model",
     "Also read cars abroad (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blocks robots, so it isn't used)": "Czytaj też auta z zagranicy (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blokuje roboty, więc go nie używamy)",
     "App": "Aplikacja", "Austria": "Austria", "Automatic": "Automat", "Automatic verdicts (for tabs with “Claude checks new matches” on)": "Automatyczne oceny (dla kart z włączonym „Claude sprawdza nowe auta”)",
@@ -114,7 +117,7 @@
     [/^(🚩 )?The VIN says model year (\d+), the listing says (\d+)$/, "$1VIN wskazuje rok modelowy $2, ogłoszenie podaje $3"],
     [/^(🚩 )?(Imported from the USA|Says accident-free|Site says not damaged|Right-hand drive)(.*)$/, function (m, f, a, b) { return D[a + b] ? (f || "") + D[a + b] : m; }],
     [/^Akcyza \((.+)\)$/, "Akcyza ($1)"],
-    [/^([\d\s\u00a0\u202f]+) cars match$/, "Pasujących aut: $1"], [/^listed just now$/, "dodane przed chwilą"], [/^listed (\d+) (min|h|d) ago$/, function (m, n, u) { return "dodane " + n + " " + ({ min: "min", h: "godz.", d: "dni" })[u] + " temu"; }],
+    [/^([\d\s\u00a0\u202f]+) cars match$/, "Pasujących aut: $1"], [/^about ([\d\s\u00a0\u202f]+) cars match$/, "Pasujących aut: ok. $1"], [/^listed just now$/, "dodane przed chwilą"], [/^listed (\d+) (min|h|d) ago$/, function (m, n, u) { return "dodane " + n + " " + ({ min: "min", h: "godz.", d: "dni" })[u] + " temu"; }],
     [/^(\d+)% under market$/, "$1% poniżej rynku"], [/^(\d+)% over market$/, "$1% powyżej rynku"], [/^(\d+)% under the market$/, "$1% poniżej rynku"], [/^(\d+)% over the market$/, "$1% powyżej rynku"],
     [/^· fair price ≈ (.+)$/, "· uczciwa cena ≈ $1"], [/^Similar cars \((.+)\) ask about (.+) for this mileage(, counting import costs)?$/, function (m, n, p, i) { return "Podobne auta (" + n + ") kosztują ok. " + p + " przy tym przebiegu" + (i ? ", z kosztami importu" : ""); }],
     [/^Distance from (.+) \(change it in Settings\)\. With a distance set, cars whose site gives no town are hidden\.$/, "Odległość od: $1 (zmienisz w Ustawieniach). Z ustawioną odległością auta bez podanej miejscowości są ukryte."],
