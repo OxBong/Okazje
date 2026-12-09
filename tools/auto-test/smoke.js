@@ -22,6 +22,7 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   const pg = await ctx.newPage(), errs = []; pg.on("pageerror", (e) => errs.push(e.message));
   await pg.goto("http://x/auto/index.html"); await pg.waitForTimeout(1500);
   ok("4 cars shown", (await pg.locator(".car").count()) === 4);
+  ok("match count shown on its own", /4 cars match|Pasujących aut: 4/.test(await pg.locator("#count").textContent()));
   await pg.locator("#fFlagged").uncheck(); await pg.waitForTimeout(900);
   ok("red-flagged hidden by default switch", (await pg.locator(".car").count()) === 3 && await pg.evaluate(() => window.__saved.autoTabs[0].f.showFlagged === false));
   await pg.locator("#fFlagged").check(); await pg.waitForTimeout(900);

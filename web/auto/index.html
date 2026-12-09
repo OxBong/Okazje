@@ -603,12 +603,24 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   var CARS = "cars";   // other accounts read the shared feed (view cars_shared) of the account with the home server
   var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
-  function search(reset) {
+  var SLOW = /statement timeout|canceling statement|timed out|57014/i;
+  // the match count runs on its own, so a slow count (busy database) never blocks the cars themselves
+  function countCars(f, my) {
+    Q.apply(sb.from(CARS).select("key", { count: "exact", head: true }), f).then(function (r) {
+      if (my !== seq) return;
+      if (!r.error && r.count != null) return $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
+      Q.apply(sb.from(CARS).select("key", { count: "planned", head: true }), f).then(function (p) {
+        if (my !== seq) return;
+        $("count").textContent = !p.error && p.count ? "about " + p.count.toLocaleString("pl-PL") + " cars match" : "Many cars match";
+      });
+    });
+  }
+  function search(reset, tries) {
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
     var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
     if (noMarket) f = Object.assign({}, f, { distKm: null, dealMax: null });
-    var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed") + (noMarket ? "" : MARKET_COLS), { count: reset ? "exact" : undefined }), f);
+    var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed") + (noMarket ? "" : MARKET_COLS)), f);
     if (so === "fuel" && !noFuel) q = q.order("l100", { nullsFirst: false });
     else if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
     else if (so === "deal" && !noMarket) q = q.not("deal", "is", null).order("deal").order("first_seen", { ascending: false });
@@ -618,6 +630,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
       $("more").disabled = false; $("more").textContent = "Show more";
       if (my !== seq) return;
+      // busy database (e.g. the hourly market recalculation): try again by itself before showing an error
+      if (r.error && SLOW.test(r.error.message || "") && (tries || 0) < 2) return setTimeout(function () { if (my === seq) search(reset, (tries || 0) + 1); }, 2000 + 2000 * (tries || 0));
+      if (r.error && SLOW.test(r.error.message || "")) { if (!reset) { page--; return toast("The car database is busy right now. Try Show more again in a minute."); } $("grid").innerHTML = '<div class="empty">The car database is busy right now (it recalculates market prices every hour). Press Refresh in a minute.</div>'; $("count").textContent = ""; return; }
       if (r.error && !reset && !/price_was|price_at|deal|fair|lat|lon|relist|fresh|l100/.test(r.error.message || "")) { page--; return toast("Couldn’t load more: " + r.error.message); }
       if (r.error && !oldDb && /price_was|price_at/.test(r.error.message || "")) { oldDb = true; return search(reset); }   // columns not added yet
       if (r.error && !noMarket && /deal|fair|lat|lon|relist|fresh/.test(r.error.message || "")) { noMarket = true; return search(reset); }   // market columns not added yet
@@ -627,7 +642,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       r.data = r.data.filter(function (c) { return !hidden[c.key]; });
       var seen = {}; cars.forEach(function (c) { seen[fp(c)] = c; });
       r.data.forEach(function (c) { var k = fp(c), o = seen[k]; if (!o) { seen[k] = c; cars.push(c); } else if (!o.image && c.image) { cars[cars.indexOf(o)] = c; seen[k] = c; } });
-      if (reset && r.count != null) $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
+      if (reset) countCars(f, my);
       $("more").hidden = r.data.length < PAGE;
       loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
       // cars whose full listing (description, condition) wasn't read yet: ask the home server to read them first
