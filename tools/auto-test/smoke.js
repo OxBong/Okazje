@@ -22,6 +22,11 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   const pg = await ctx.newPage(), errs = []; pg.on("pageerror", (e) => errs.push(e.message));
   await pg.goto("http://x/auto/index.html"); await pg.waitForTimeout(1500);
   ok("4 cars shown", (await pg.locator(".car").count()) === 4);
+  await pg.selectOption("#fMake", "BMW"); await pg.click("#fBlock"); await pg.waitForTimeout(700);
+  ok("block a make", await pg.evaluate(() => { var t = (window.__saved.autoTabs || [])[0]; return t && t.f.blocked && t.f.blocked[0] === "BMW" && !/BMW/.test(t.f.q); }) && (await pg.locator("#fPicked span.no").count()) === 1);
+  await pg.locator("#fPicked span.no").click(); await pg.waitForTimeout(700);
+  ok("blocked chip click -> wanted", await pg.evaluate(() => { var t = window.__saved.autoTabs[0]; return !t.f.blocked.length && /BMW/.test(t.f.q); }));
+  await pg.locator("#fPicked span button").click(); await pg.waitForTimeout(900);
   await pg.screenshot({ path: "/tmp/auto-list.png" });
   ok("deal badge on cards", (await pg.locator(".tag.deal-good").count()) === 1 && /12% under market/.test(await pg.locator(".tag.deal-good").innerText()));
   ok("distance on cards", /\d+ km/.test(await pg.locator(".car").first().innerText()));
