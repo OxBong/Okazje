@@ -160,7 +160,7 @@ ipcMain.handle("device", () => {
 });
 ipcMain.handle("log", (_e, msg) => log(msg));
 ipcMain.handle("notify", (_e, title, body) => {
-  if (Notification.isSupported()) { const n = new Notification({ title, body, silent: false }); n.on("click", show); n.show(); }
+  if (Notification.isSupported()) { const n = new Notification({ title, body, silent: true /* no sound: the phone push (BUY only) is the alert */ }); n.on("click", show); n.show(); }
 });
 ipcMain.handle("verdict", (_e, hit, criteria) => verdict(hit, criteria));
 ipcMain.handle("show", () => show());
