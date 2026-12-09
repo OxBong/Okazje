@@ -218,10 +218,17 @@ create table if not exists car_sold (
 create index if not exists car_sold_seg on car_sold (user_id, seg, year);
 create index if not exists car_sold_gone on car_sold (user_id, gone_at desc);
 create index if not exists car_sold_vin on car_sold (user_id, vin) where vin is not null;
+-- power band: 1 <75 HP, 2 75-104, 3 105-139, 4 140-189, 5 190-259, 6 260+ (0 = any power)
+create or replace function car_pw(hp int) returns smallint language sql immutable as $$
+  select case when hp is null or hp < 20 then 0 when hp < 75 then 1 when hp < 105 then 2 when hp < 140 then 3 when hp < 190 then 4 when hp < 260 then 5 else 6 end::smallint
+$$;
+do $$ begin   -- 2026-12-09: power bands added to the key (the table is rebuilt every hour anyway)
+  if exists (select 1 from information_schema.tables where table_name = 'car_market') and not exists (select 1 from information_schema.columns where table_name = 'car_market' and column_name = 'pw') then drop table car_market; end if;
+end $$;
 create table if not exists car_market (
-  user_id uuid not null references auth.users on delete cascade, seg text not null, fuel text not null, year int not null,   -- fuel '*' = any fuel
+  user_id uuid not null references auth.users on delete cascade, seg text not null, fuel text not null, pw smallint not null default 0, year int not null,   -- fuel '*' = any fuel, pw 0 = any power
   n int, n_sold int, med_price int, p25 int, p75 int, med_km int, slope real, updated timestamptz default now(),
-  primary key (user_id, seg, fuel, year)
+  primary key (user_id, seg, fuel, pw, year)
 );
 do $$ declare t text; begin
   foreach t in array array['car_prices','car_sold','car_market'] loop
@@ -334,22 +341,22 @@ begin
   delete from car_sold s where s.user_id = o and s.gone_at < now() - interval '400 days';
   drop table if exists obs;
   create temp table obs on commit drop as
-    select seg, coalesce(fuel, '') fuel, year, mileage, price::float8 price, false sold from cars
+    select seg, coalesce(fuel, '') fuel, car_pw(power_hp) pw, year, mileage, price::float8 price, false sold from cars
       where user_id = o and seg is not null and year is not null and price between 2000 and 3000000 and coalesce(cond, 'used') = 'used'
         and src !~ '^AutoScout24 [A-Z]{2}$' and last_seen > now() - interval '5 days'
     union all
-    select seg, coalesce(fuel, ''), year, mileage, last_price, true from car_sold
+    select seg, coalesce(fuel, ''), car_pw(power_hp), year, mileage, last_price, true from car_sold
       where user_id = o and seg is not null and year is not null and last_price between 2000 and 3000000 and coalesce(cond, 'used') = 'used'
         and src !~ '^AutoScout24 [A-Z]{2}$' and gone_at > now() - interval '180 days';
   delete from car_market where user_id = o;
-  insert into car_market (user_id, seg, fuel, year, n, n_sold, med_price, p25, p75, med_km, slope)
-  select o, k.seg, k.fuel, k.year, count(*), count(*) filter (where b.sold),
+  insert into car_market (user_id, seg, fuel, pw, year, n, n_sold, med_price, p25, p75, med_km, slope)
+  select o, k.seg, k.fuel, k.pw, k.year, count(*), count(*) filter (where b.sold),
     percentile_cont(0.5) within group (order by b.price), percentile_cont(0.25) within group (order by b.price), percentile_cont(0.75) within group (order by b.price),
     percentile_cont(0.5) within group (order by b.mileage),
     case when count(b.mileage) >= 15 then greatest(-0.000006, least(0, regr_slope(ln(b.price), b.mileage))) else -0.000003 end
-  from (select distinct seg, fuel, year from obs union select distinct seg, '*', year from obs) k
-  join obs b on b.seg = k.seg and b.year between k.year - 1 and k.year + 1 and (k.fuel = '*' or b.fuel = k.fuel)
-  group by k.seg, k.fuel, k.year having count(*) >= 5;
+  from (select distinct seg, fuel, pw, year from obs where pw > 0 union select distinct seg, fuel, 0::smallint, year from obs union select distinct seg, '*', 0::smallint, year from obs) k
+  join obs b on b.seg = k.seg and b.year between k.year - 1 and k.year + 1 and (k.fuel = '*' or b.fuel = k.fuel) and (k.pw = 0 or b.pw = k.pw)
+  group by k.seg, k.fuel, k.pw, k.year having count(*) >= 5;
   get diagnostics n_seg = row_count;
   return json_build_object('expired', n_exp, 'market_rows', n_seg);
 end $$;
@@ -369,8 +376,9 @@ begin
           + case substring(c.src from '[A-Z]{2}$') when 'DE' then 2000 when 'AT' then 2800 when 'NL' then 3000 else 3200 end + 950
       else c.price end cost, c.fair old_fair, c.deal old_deal, c.deal_n old_n
     from cars c left join lateral (
-      select * from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year and (m.fuel = coalesce(c.fuel, '') and m.n >= 8 or m.fuel = '*' and m.n >= 6)
-      order by (m.fuel = '*') limit 1) m on c.seg is not null and c.price > 0 and coalesce(c.cond, 'used') <> 'damaged'
+      select * from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year and (
+        m.fuel = coalesce(c.fuel, '') and m.pw > 0 and m.pw = car_pw(c.power_hp) and m.n >= 8 or m.fuel = coalesce(c.fuel, '') and m.pw = 0 and m.n >= 8 or m.fuel = '*' and m.pw = 0 and m.n >= 6)
+      order by (m.pw = 0), (m.fuel = '*') limit 1) m on c.seg is not null and c.price > 0 and coalesce(c.cond, 'used') = 'used'
     where c.user_id = o
   ), f2 as (   -- a price under 30% or over 4x the market is a typo, a parts car or a lease: no score
     select key, n, fair, case when fair > 0 and cost between fair * 0.3 and fair * 4 then greatest(-99, least(999, round((cost - fair) * 100.0 / fair)))::smallint end deal, old_fair, old_deal, old_n from f
@@ -391,12 +399,14 @@ create or replace function car_market_info(k text) returns json language plpgsql
 declare o uuid := (select owner from car_feed limit 1); c record; m record; s json; p json;
 begin
   if auth.uid() is null then return null; end if;
-  select key, seg, year, fuel, mileage, price, first_seen, fair, deal, relist, src into c from cars where user_id = o and key = k;
+  select key, seg, year, fuel, power_hp, mileage, price, first_seen, fair, deal, relist, src into c from cars where user_id = o and key = k;
   if not found then
-    select key, seg, year, fuel, mileage, last_price price, first_seen, fair, deal, null::jsonb relist, src into c from car_sold where user_id = o and key = k;
+    select key, seg, year, fuel, power_hp, mileage, last_price price, first_seen, fair, deal, null::jsonb relist, src into c from car_sold where user_id = o and key = k;
     if not found then return null; end if;
   end if;
-  select * into m from car_market where user_id = o and seg = c.seg and year = c.year and (fuel = coalesce(c.fuel, '') and n >= 8 or fuel = '*' and n >= 6) order by (fuel = '*') limit 1;
+  select * into m from car_market where user_id = o and seg = c.seg and year = c.year and (
+    fuel = coalesce(c.fuel, '') and pw > 0 and pw = car_pw(c.power_hp) and n >= 8 or fuel = coalesce(c.fuel, '') and pw = 0 and n >= 8 or fuel = '*' and pw = 0 and n >= 6)
+    order by (pw = 0), (fuel = '*') limit 1;
   select json_agg(json_build_array(at, price) order by at) into p from car_prices where user_id = o and key = k;
   -- similar cars that left: how long they were listed, how much the price came down, split by how they were priced
   select json_build_object(
@@ -415,7 +425,7 @@ begin
             and x.gone_at > now() - interval '180 days' and coalesce(x.cond, 'used') = 'used' group by 1) bb))
     into s from car_sold where user_id = o and seg = c.seg and year between c.year - 1 and c.year + 1 and gone_at > now() - interval '180 days' and coalesce(cond, 'used') = 'used';
   return json_build_object('seg', c.seg, 'year', c.year, 'fair', c.fair, 'deal', c.deal, 'relist', c.relist,
-    'market', case when m.seg is null then null else json_build_object('fuel', m.fuel, 'n', m.n, 'n_sold', m.n_sold, 'med', m.med_price, 'p25', m.p25, 'p75', m.p75, 'km', m.med_km, 'at', m.updated) end,
+    'market', case when m.seg is null then null else json_build_object('fuel', m.fuel, 'pw', m.pw, 'n', m.n, 'n_sold', m.n_sold, 'med', m.med_price, 'p25', m.p25, 'p75', m.p75, 'km', m.med_km, 'at', m.updated) end,
     'sold', s, 'prices', p, 'first_seen', c.first_seen);
 end $$;
 revoke all on function car_market_info(text) from public, anon;
