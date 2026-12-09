@@ -59,7 +59,7 @@ function create(prefs, savePrefs) {
   const key = (p) => { const k = cfg().keys[p]; if (!k) return ""; try { return safeStorage.decryptString(Buffer.from(k, "base64")); } catch { return ""; } };
   function info() {
     const c = cfg();
-    return { provider: c.provider, model: c.model, defaults: DEFAULT_MODEL, claudeFound: !!findClaude(), canEncrypt: safeStorage.isEncryptionAvailable(),
+    return { provider: c.provider, model: c.model, defaults: DEFAULT_MODEL, claudeFound: !!findClaude(),   // no keychain call here: on a Mac that asks for the keychain password at every start
       hasKey: { anthropic: !!c.keys.anthropic, openai: !!c.keys.openai, gemini: !!c.keys.gemini } };
   }
   function set(v) {
