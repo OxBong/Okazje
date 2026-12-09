@@ -24,4 +24,5 @@ jobs:
           psql "$DB" -v ON_ERROR_STOP=1 -q -c "truncate car_places" -c "\\copy car_places from 'supabase/places.csv' csv header"
           psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "select 'cars placed: ' || car_geo_backfill()"
           psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "set statement_timeout = 0" -c "select car_market_refresh()"
+          for i in $(seq 1 40); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = 0" -c "select car_deals_batch(10000)" | tail -1); echo "deal scores set: $n"; [ "$n" = "0" ] && break; done
           echo "Database updated"

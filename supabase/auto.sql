@@ -325,10 +325,11 @@ $$;
 
 -- ---- the market: medians per model + fuel + year±1 from cars for sale now and cars that left in the last 180 days ----
 create or replace function car_market_refresh() returns json language plpgsql security definer set search_path = public as $$
-declare o uuid := (select owner from car_feed limit 1); n_exp int; n_seg int; n_upd int; n_clr int;
+declare o uuid := (select owner from car_feed limit 1); n_exp int; n_seg int;
 begin
   if o is null then return null; end if;
-  with d as (delete from cars where user_id = o and last_seen < now() - interval '10 days' returning 1) select count(*) into n_exp from d;
+  with l as (select key from cars where user_id = o and last_seen < now() - interval '10 days' for update skip locked),
+       d as (delete from cars c using l where c.user_id = o and c.key = l.key returning 1) select count(*) into n_exp from d;
   delete from car_prices p where p.user_id = o and p.at < now() - interval '400 days';
   delete from car_sold s where s.user_id = o and s.gone_at < now() - interval '400 days';
   drop table if exists obs;
@@ -350,33 +351,40 @@ begin
   join obs b on b.seg = k.seg and b.year between k.year - 1 and k.year + 1 and (k.fuel = '*' or b.fuel = k.fuel)
   group by k.seg, k.fuel, k.year having count(*) >= 5;
   get diagnostics n_seg = row_count;
-  -- fair price per car: the best market row (own fuel with 8+ cars, else any fuel with 6+), adjusted for its mileage
-  with f as (
-    select c.key, m.n, round(exp(ln(m.med_price) + greatest(-0.35, least(0.35, coalesce(m.slope, -0.000003) * (coalesce(c.mileage, m.med_km) - m.med_km)))))::int fair,
+  return json_build_object('expired', n_exp, 'market_rows', n_seg);
+end $$;
+revoke all on function car_market_refresh() from public, anon, authenticated;
+
+-- fair price + deal score per car, in batches (the workflow calls it until it returns 0). Rows the crawler is writing
+-- right now are skipped (skip locked) and done next time, so this never deadlocks with the home server.
+create or replace function car_deals_batch(lim int default 10000) returns int language plpgsql security definer set search_path = public as $$
+declare o uuid := (select owner from car_feed limit 1); cnt int;
+begin
+  if o is null then return 0; end if;
+  with f as (   -- the best market row (own fuel with 8+ cars, else any fuel with 6+), adjusted for the car's mileage
+    select c.key, m.n, case when m.seg is not null then round(exp(ln(m.med_price) + greatest(-0.35, least(0.35, coalesce(m.slope, -0.000003) * (coalesce(c.mileage, m.med_km) - m.med_km)))))::int end fair,
       case when c.src ~ '^AutoScout24 [A-Z]{2}$' then   -- abroad: compare what it costs registered here (excise + transport + fees)
         c.price * (1 + case when c.fuel = 'electric' then 0 when c.fuel = 'hybrid' then (case when c.engine_cc > 2000 then 0.093 else 0.0155 end)
                             else (case when c.engine_cc > 2000 then 0.186 else 0.031 end) end)
           + case substring(c.src from '[A-Z]{2}$') when 'DE' then 2000 when 'AT' then 2800 when 'NL' then 3000 else 3200 end + 950
-      else c.price end cost
-    from cars c cross join lateral (
+      else c.price end cost, c.fair old_fair, c.deal old_deal, c.deal_n old_n
+    from cars c left join lateral (
       select * from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year and (m.fuel = coalesce(c.fuel, '') and m.n >= 8 or m.fuel = '*' and m.n >= 6)
-      order by (m.fuel = '*') limit 1) m
-    where c.user_id = o and c.seg is not null and c.price > 0 and coalesce(c.cond, 'used') <> 'damaged'
+      order by (m.fuel = '*') limit 1) m on c.seg is not null and c.price > 0 and coalesce(c.cond, 'used') <> 'damaged'
+    where c.user_id = o
   ), f2 as (   -- a price under 30% or over 4x the market is a typo, a parts car or a lease: no score
-    select key, n, fair, case when cost between fair * 0.3 and fair * 4 then greatest(-99, least(999, round((cost - fair) * 100.0 / fair)))::smallint end deal from f
+    select key, n, fair, case when fair > 0 and cost between fair * 0.3 and fair * 4 then greatest(-99, least(999, round((cost - fair) * 100.0 / fair)))::smallint end deal, old_fair, old_deal, old_n from f
+  ), d as (
+    select key, fair, deal, case when fair is null then null else n end n from f2
+    where old_fair is distinct from fair or old_deal is distinct from deal or old_n is distinct from (case when fair is null then null else n end)
+  ), l as (
+    select c.key from cars c join d on d.key = c.key where c.user_id = o order by c.key limit lim for update of c skip locked
   ), u as (
-    update cars c set fair = f2.fair, deal = f2.deal, deal_n = f2.n
-    from f2 where c.user_id = o and c.key = f2.key
-      and (c.fair is distinct from f2.fair or c.deal is distinct from f2.deal or c.deal_n is distinct from f2.n)
-    returning 1)
-  select count(*) into n_upd from u;
-  with u as (update cars c set fair = null, deal = null, deal_n = null where c.user_id = o and c.fair is not null
-    and (c.seg is null or coalesce(c.cond, 'used') = 'damaged' or not exists (select 1 from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year
-      and (m.fuel = coalesce(c.fuel, '') and m.n >= 8 or m.fuel = '*' and m.n >= 6))) returning 1)
-  select count(*) into n_clr from u;
-  return json_build_object('expired', n_exp, 'market_rows', n_seg, 'deals_set', n_upd, 'deals_cleared', n_clr);
+    update cars c set fair = d.fair, deal = d.deal, deal_n = d.n from d join l on l.key = d.key where c.user_id = o and c.key = d.key returning 1
+  ) select count(*) into cnt from u;
+  return cnt;
 end $$;
-revoke all on function car_market_refresh() from public, anon, authenticated;
+revoke all on function car_deals_batch(int) from public, anon, authenticated;
 
 -- everything the car page shows about the market and this car's history (owner and shared accounts)
 create or replace function car_market_info(k text) returns json language plpgsql stable security definer set search_path = public as $$
