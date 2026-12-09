@@ -747,6 +747,8 @@
 
   // ---- photos + description of one listing (on demand, and before every verdict) ----
   async function details(car) {
+    var full = B.archiveGet && B.archiveGet(car.key);   // home server: Supabase has a short copy, its own archive the full one
+    if (full) ["descr", "photos", "specs"].forEach(function (k) { var a = full[k], b = car[k]; if (a && (!b || (k === "specs" ? Object.keys(a).length > Object.keys(b).length : a.length > b.length))) car[k] = a; });
     if (car.photos && car.photos.length && car.descr && car.specs) return car;
     var r = await B.fetchText(car.url);
     if (r.status === 404 || r.status === 410) { await sb.from("cars").delete().eq("key", car.key); arch("gone", { key: car.key, why: "HTTP " + r.status }); throw new Error("the listing was removed"); }

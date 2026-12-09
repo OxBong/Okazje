@@ -93,6 +93,7 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^Short version \(the home server is off right now\)\. The full text is on (.+)\.$/, "Skrócona wersja (serwer domowy jest teraz wyłączony). Pełny tekst jest na $1."],
     [/^(\d{1,2}\.\d{1,2}\.\d{4}): ((?:mileage|title|description|photos|year|town|details|power|engine|fuel) .*)$/, function (m, d, t) { return d + ": " + t.replace(/^mileage →|, mileage →/g, function (x) { return x.replace("mileage", "przebieg"); }).replace(/^title →|, title →/g, function (x) { return x.replace("title", "tytuł"); })
       .replace(/(description|photos|year|town|details|power|engine|fuel) edited/g, function (x, k) { return ({ description: "opis", photos: "zdjęcia", year: "rocznik", town: "miejscowość", details: "dane", power: "moc", engine: "silnik", fuel: "paliwo" })[k] + " zmienione"; }); }],
     [/^Added a tab: (.+)\. You stay here\.$/, "Dodano kartę: $1. Zostajesz tutaj."],

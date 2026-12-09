@@ -870,7 +870,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   function readDetails(c) {   // full listing (photos, description) read by this computer
     var A = window.checkerauto, P = window.AutoParse;
-    if ((c.photos && c.photos.length > 1 && c.descr) || !A || !A.fetchText) return Promise.resolve(c);
+    return arcCar(c.key).then(function (o) { if (o) arcMerge(c, o); }, function () {}).then(function () {
+    if ((c.photos && c.photos.length > 1 && c.descr && !/…$/.test(c.descr)) || !A || !A.fetchText) return c;
     return A.fetchText(c.url).then(function (res) {
       if (!res || res.status !== 200) return c;
       var d = P.listingDetails(res.text);
@@ -880,6 +881,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var ins = P.inspect(c); c.cond = ins.cond; c.flags = ins.flags;
       return c;
     }).catch(function () { return c; });
+    });
   }
   function aiCount(add) {
     var day = new Date().toISOString().slice(0, 10), x = {}; try { x = JSON.parse(localStorage.autoAIcount || "{}"); } catch (e) {}
@@ -1001,6 +1003,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>' + aiName() + '</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
     $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
+    if (c.descr && /…$/.test(c.descr) && !dc.loading) $("detDesc").insertAdjacentHTML("beforeend", '<div class="hint">Short version (the home server is off right now). The full text is on ' + esc(c.src) + '.</div>');
     $("detOpen").href = c.url; $("detOpen").textContent = "Open on " + c.src;
     marketCheck(c); marketHist(c);
   }
@@ -1012,7 +1015,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (r.data) dc = Object.assign(dc, r.data);
       return arcQ.then(function (o) { if (o && dc && dc.key === c.key) arcMerge(dc, o); }, function () {});
     }).then(function () {
-      if (dc.descr && dc.photos && dc.photos.length && dc.specs) return drawDet();
+      if (dc.descr && dc.photos && dc.photos.length && dc.specs && !(/…$/.test(dc.descr) && window.checkerauto && window.checkerauto.fetchText)) return drawDet();
       dc.loading = true; drawDet();
       var app = window.checkerauto, P = window.AutoParse;
       if (app && app.fetchText && P) return app.fetchText(c.url).then(function (res) {

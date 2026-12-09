@@ -238,6 +238,7 @@ const window = {
     fetchRendered,
     archive: archive ? (kind, d) => archive.write(kind, d) : null,
     archiveStats: archive ? () => archive.stats() : null,
+    archiveGet: archive ? (key) => archive.get(key) : null,
     fetchText: async (url, opts = {}) => {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 30000);
       try {
