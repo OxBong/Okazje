@@ -22,6 +22,9 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   const pg = await ctx.newPage(), errs = []; pg.on("pageerror", (e) => errs.push(e.message));
   await pg.goto("http://x/auto/index.html"); await pg.waitForTimeout(1500);
   ok("4 cars shown", (await pg.locator(".car").count()) === 4);
+  await pg.locator("#fFlagged").uncheck(); await pg.waitForTimeout(900);
+  ok("red-flagged hidden by default switch", (await pg.locator(".car").count()) === 3 && await pg.evaluate(() => window.__saved.autoTabs[0].f.showFlagged === false));
+  await pg.locator("#fFlagged").check(); await pg.waitForTimeout(900);
   await pg.fill("#fKm", "200000"); await pg.waitForTimeout(700);
   ok("mileage shows 200.000", (await pg.evaluate(() => document.getElementById("fKm").getAttribute("value") || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get.call(document.getElementById("fKm")))) === "200.000"
     && await pg.evaluate(() => window.__saved.autoTabs[0].f.kmMax === 200000));

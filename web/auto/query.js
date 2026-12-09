@@ -75,6 +75,7 @@
     var no = f.not || {}, qv = function (a) { return "(" + a.map(function (x) { return '"' + String(x).replace(/"/g, "") + '"'; }).join(",") + ")"; };
     ["body", "fuel", "region", "src"].forEach(function (col) { if (no[col] && no[col].length) qb = col === "src" ? qb.not("src", "in", qv(no[col])) : qb.or(col + ".is.null," + col + ".not.in." + qv(no[col])); });
     if (no.cond && no.cond.length) qb = no.cond.indexOf("used") >= 0 ? qb.not("cond", "is", null).not("cond", "in", qv(no.cond)) : qb.or("cond.is.null,cond.not.in." + qv(no.cond));
+    if (!f.showFlagged) qb = qb.is("flags", null);   // red-flagged cars only when asked (the page also hides its own computed flags)
     var mk = f.market || "pl";   // pl (default) / abroad / all / one country code
     if (mk === "abroad") qb = qb.in("src", ABROAD_SRC);
     else if (ABROAD[mk]) qb = qb.in("src", ABROAD_SITES[mk]);
@@ -101,6 +102,7 @@
     if (f.conds && f.conds.length) p.push("condition: " + f.conds.join(" or "));
     if (f.regions && f.regions.length) p.push("regions: " + f.regions.join(", "));
     if (f.avoid) p.push("avoid: " + f.avoid);
+    if (f.showFlagged) p.push("red-flagged cars included");
     if (f.blocked && f.blocked.length) p.push("never: " + f.blocked.join(", "));
     if (f.market && f.market !== "pl") p.push("market: " + (f.market === "all" ? "Poland and abroad" : f.market === "abroad" ? "cars abroad to import to Poland" : (ABROAD[f.market] || f.market) + ", to import to Poland"));
     if (want) p.push("buyer's notes: " + want);
