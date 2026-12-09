@@ -12,7 +12,7 @@
     "Within (km)": "W promieniu (km)", "e.g. 150": "np. 150", "Price vs market": "Cena a rynek", "At or under": "Rynkowa lub niższa", "5%+ under": "5%+ poniżej", "10%+ under": "10%+ poniżej", "20%+ under": "20%+ poniżej",
     "Best deals": "Najlepsze okazje", "Where you are": "Gdzie jesteś", "For the distance on each car and the “Within (km)” filter.": "Do odległości przy każdym aucie i filtra „W promieniu (km)”.", "Your town": "Twoja miejscowość",
     "Price history and what to offer": "Historia ceny i ile zaproponować", "Loading the market memory…": "Wczytuję pamięć rynku…", "Price history": "Historia ceny", "How fast similar cars sell": "Jak szybko sprzedają się podobne auta",
-    "What to offer": "Ile zaproponować", "Open with": "Zacznij od", "Aim for": "Celuj w", "Walk away above": "Odpuść powyżej", "Offer message to the seller": "Wiadomość z ofertą do sprzedającego", "today": "dziś",
+    "What to offer": "Ile zaproponować", "What the seller changed": "Co zmienił sprzedający", "Open with": "Zacznij od", "Aim for": "Celuj w", "Walk away above": "Odpuść powyżej", "Offer message to the seller": "Wiadomość z ofertą do sprzedającego", "today": "dziś",
     "Market price": "Cena rynkowa", "At the market price": "W cenie rynkowej", "♻ Listed before": "♻ Było już wystawione", "Vs market": "Względem rynku", "Distance": "Odległość",
     "Couldn\u2019t find that town. Try the main town near you.": "Nie znalazłem tej miejscowości. Wpisz najbliższe większe miasto.", "Couldn\u2019t check the town right now.": "Nie udało się teraz sprawdzić miejscowości.",
     "The market memory needs a database update (it runs by itself after an update).": "Pamięć rynku potrzebuje aktualizacji bazy (zrobi się sama po aktualizacji).",
@@ -93,6 +93,8 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^(\d{1,2}\.\d{1,2}\.\d{4}): ((?:mileage|title|description|photos|year|town|details|power|engine|fuel) .*)$/, function (m, d, t) { return d + ": " + t.replace(/^mileage →|, mileage →/g, function (x) { return x.replace("mileage", "przebieg"); }).replace(/^title →|, title →/g, function (x) { return x.replace("title", "tytuł"); })
+      .replace(/(description|photos|year|town|details|power|engine|fuel) edited/g, function (x, k) { return ({ description: "opis", photos: "zdjęcia", year: "rocznik", town: "miejscowość", details: "dane", power: "moc", engine: "silnik", fuel: "paliwo" })[k] + " zmienione"; }); }],
     [/^Added a tab: (.+)\. You stay here\.$/, "Dodano kartę: $1. Zostajesz tutaj."],
     [/^See these (\d+) cars in a new tab$/, "Pokaż te auta ($1) w nowej karcie"],
     [/^(🚩 )?This VIN (.+)$/, function (m, f, b) { return (f || "") + "Ten VIN " + ({ "fails the check-digit test (typo or fake)": "nie przechodzi testu cyfry kontrolnej (literówka albo fałszywy)", "contains the letters I, O or Q, which a real VIN never has": "zawiera litery I, O lub Q, których prawdziwy VIN nigdy nie ma" }[b] || b.replace(/^is (\d+) characters long instead of 17$/, "ma $1 znaków zamiast 17")); }],

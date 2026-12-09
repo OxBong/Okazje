@@ -23,6 +23,8 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 | `auto-desktop/` | Electron app: `main.js` (loads the website, windows, auto-update), `preload.js` (`window.checkerauto` API), `ai.js` (user's own AI keys). |
 | `supabase/auto.sql` | Database (idempotent; runs on merge via "Database update" workflow). Tables: cars, car_verdicts, car_jobs, car_feed, car_wanted; view cars_shared. |
 
+| `server/archive.mjs` | Home server's own archive (SQLite `~/.okazje/archive.db`, Node built-in `node:sqlite`): latest full copy of every car, every changed version, every price, gone/why; forever. Fed by `arch()` in auto-checker.js (bridge `okazje.archive`), first copy from Supabase on start (resumable). Read-only API on 127.0.0.1:8790 (`/car`, `/cars`, `/stats`, needs `?k=` key from `~/.okazje/archive-key`). |
+| `server/tunnel.mjs` | Cloudflare quick tunnel (cloudflared in `~/.okazje/bin`, no sudo) -> saves `{url,k}` to setting `autoArchive`; friends get it via RPC `car_archive()`. Page: `arcCar()` merges longer description/photos, full price history, "What the seller changed". |
 | `supabase/places.csv` | Polish towns with coordinates (GeoNames), loaded by the Database update workflow; rebuild with `tools/places/make_places.py`. |
 | `.github/workflows/market.yml` | Hourly `car_market_refresh()`: archives cars unseen 10+ days, recomputes market medians and every car's `fair`/`deal`. |
 
@@ -33,7 +35,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 - Page: `dealTag/distTag/relistTag` on cards, sort "deal", filters `distKm`+`near` / `dealMax` (query.js), car page `marketHist()` -> RPC `car_market_info` (fair, price chart, sold stats, offer helper), Settings "Where you are" (`autoHome`, RPC `car_place`), `car_memory_stats`.
 - Test SQL locally: Postgres 16 is in the container (`/usr/lib/postgresql/16/bin`), stub `auth.uid()`/roles, run main's auto.sql, seed, then the new one twice.
 
-Settings keys: autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
+Settings keys: autoArchive (tunnel url + key, server sets it), autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
 
 ## Rules
 - Plain public fetches only. A site that blocks (403/captcha, e.g. mobile.de) is not added. No bot-protection evasion.

@@ -330,6 +330,8 @@
   window.AutoParse = { listingDetails: listingDetails, extractListings: extractListings, inspect: inspect, fuelUse: fuelUse, vinInfo: vinInfo, carHit: carHit, carPrompt: carPrompt };
   if (!B || B.platform !== "server") return;
 
+  // home server only: a copy of everything goes to its own disk archive (server/archive.mjs); never breaks the crawl
+  function arch(kind, d) { if (B && B.archive) try { B.archive(kind, d); } catch (e) {} }
   // ---- one car -> one row in "cars" ----
   function row(c) {
     var r = { user_id: window.DB.uid, key: c.id, src: c.src, title: String(c.title).slice(0, 160), make: c.make || null, model: c.model || null,
@@ -375,6 +377,7 @@
       up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     }
     must(up);
+    arch("seen", rows);
     return rows.filter(function (r) { return !known[r.key]; }).length;   // how many were new
   }
 
@@ -596,6 +599,7 @@
     if (!st) return;
     st.at = nowIso();
     if (asked) st.checkNowDone = { at: nowIso(), asked: asked };
+    if (B.archiveStats) try { st.archive = B.archiveStats(); } catch (e) {}
     if (!st.countAt || Date.now() - new Date(st.countAt) > 5 * 60e3 || asked) {
       var cnt = await sb.from("cars").select("key", { count: "exact", head: true }).gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
       if (cnt.count != null) { st.total = cnt.count; st.countAt = nowIso(); }
@@ -644,9 +648,9 @@
       var r = await B.fetchText(c.url);
       if (blocked(r)) throw new Error("the site blocked the page");
       var why = isGone(r, c);
-      if (why) { await sb.rpc("car_gone", { keys: [c.key] }); n.gone++; n.last = why; }
+      if (why) { await sb.rpc("car_gone", { keys: [c.key] }); arch("gone", { key: c.key, why: why }); n.gone++; n.last = why; }
       else if (r.status >= 400) throw new Error("HTTP " + r.status);
-      else { await sb.from("cars").update({ last_seen: nowIso(), checked_at: nowIso() }).eq("key", c.key); n.alive++; }
+      else { await sb.from("cars").update({ last_seen: nowIso(), checked_at: nowIso() }).eq("key", c.key); arch("alive", { key: c.key }); n.alive++; }
       errRun[lane] = 0;
     } catch (e) {
       n.err++; var msg = String(e.message || e).slice(0, 120);
@@ -745,7 +749,7 @@
   async function details(car) {
     if (car.photos && car.photos.length && car.descr && car.specs) return car;
     var r = await B.fetchText(car.url);
-    if (r.status === 404 || r.status === 410) { await sb.from("cars").delete().eq("key", car.key); throw new Error("the listing was removed"); }
+    if (r.status === 404 || r.status === 410) { await sb.from("cars").delete().eq("key", car.key); arch("gone", { key: car.key, why: "HTTP " + r.status }); throw new Error("the listing was removed"); }
     if (r.status >= 400 || blocked(r)) throw new Error(blocked(r) ? "the site blocked the page" : "HTTP " + r.status);
     var d = listingDetails(r.text);
     car.photos = d.photos.length ? d.photos : car.image ? [car.image] : [];
@@ -758,6 +762,7 @@
     var u = await sb.from("cars").update(full).eq("key", car.key);
     if (u.error && lu != null) { delete full.l100_listed; u = await sb.from("cars").update(full).eq("key", car.key); }
     if (u.error) await sb.from("cars").update({ photos: car.photos, descr: car.descr, specs: car.specs }).eq("key", car.key);
+    arch("details", Object.assign({ key: car.key, read_at: nowIso() }, full));
     return car;
   }
 

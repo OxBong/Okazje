@@ -14,7 +14,11 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
     if (!fs.existsSync(f)) return r.fulfill({ status: 404, body: "" });
     r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".html") ? "text/html" : "text/javascript" });
   });
-  await ctx.route(/^https?:\/\/(?!x\/)/, (r) => r.abort());
+  // home server archive (server/archive.mjs) through the tunnel: a longer description and an edit history
+  await ctx.route("http://arch.test/**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ car: { descr: "FULL ARCHIVE DESCRIPTION " + "x".repeat(50) },
+    first_seen: Date.now() - 50 * 864e5, prices: [{ at: Date.now() - 50 * 864e5, price: 36000 }, { at: Date.now() - 20 * 864e5, price: 34000 }, { at: Date.now() - 9 * 864e5, price: 31000 }],
+    changes: [{ at: Date.now() - 20 * 864e5, ch: { price: 34000, mileage: 149000 } }] }) }));
+  await ctx.route(/^https?:\/\/(?!x\/|arch\.test)/, (r) => r.abort());
   const pg = await ctx.newPage(), errs = []; pg.on("pageerror", (e) => errs.push(e.message));
   await pg.goto("http://x/auto/index.html"); await pg.waitForTimeout(1500);
   ok("4 cars shown", (await pg.locator(".car").count()) === 4);
@@ -31,6 +35,8 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   ok("car page opens", await pg.locator("#det").isVisible());
   const hist = await pg.locator("#mkHist").innerText();
   ok("market memory on car page", /fair price/.test(hist) && /What to offer/.test(hist) && /half within 21 days/.test(hist));
+  ok("archive: full description", /FULL ARCHIVE DESCRIPTION/.test(await pg.locator("#detDesc").innerText()));
+  ok("archive: seller changes + longer history", /What the seller changed/.test(hist) && /mileage → 149/.test(hist) && /2 changes/.test(hist));
   ok("price chart", (await pg.locator("#mkHist svg path").count()) === 1);
   await pg.screenshot({ path: "/tmp/auto-car.png", fullPage: false });
   await pg.locator("#mkHist").screenshot({ path: "/tmp/auto-hist.png" });
@@ -49,6 +55,7 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   ok("Polish deal badge", /poniżej rynku/.test(await pg.locator(".tag.deal-good").innerText()));
   await pg.locator(".car h3").first().click(); await pg.waitForTimeout(900);
   const hpl = await pg.locator("#mkHist").innerText();
+  ok("Polish seller changes", /Co zmienił sprzedający/.test(hpl) && /przebieg → 149/.test(hpl) && !/mileage/.test(hpl));
   ok("Polish market memory", /uczciwa cena/.test(hpl) && /Ile zaproponować/.test(hpl) && /Połowa w ciągu 21 dni/.test(hpl) && !/What to offer|fair price|similar cars/.test(hpl));
   if (!/Połowa w ciągu/.test(hpl) || /similar cars|fair price/.test(hpl)) console.log(hpl);
   await pg.locator("#mkHist").screenshot({ path: "/tmp/auto-hist-pl.png" });

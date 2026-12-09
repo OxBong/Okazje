@@ -89,6 +89,11 @@ create or replace function car_feed_stats() returns json language sql stable sec
 $$;
 revoke all on function car_feed_stats() from public, anon;
 grant execute on function car_feed_stats() to authenticated;
+-- Where the home server's archive is (server/archive.mjs; tunnel address + read key, set by the server): for everyone who reads the feed
+create or replace function car_archive() returns jsonb language sql stable security definer set search_path = public as $$
+  select value from settings where key = 'autoArchive' and user_id = (select owner from car_feed limit 1) $$;
+revoke all on function car_archive() from public, anon;
+grant execute on function car_archive() to authenticated;
 -- Cars someone was shown before their full listing was read: the home server reads these first
 create table if not exists car_wanted (key text primary key, at timestamptz not null default now());
 alter table car_wanted enable row level security;
