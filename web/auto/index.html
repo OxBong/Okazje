@@ -224,7 +224,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .picked span.no { background: #4a1f25; color: #ffb4bd; text-decoration: line-through; }
 .picked span { cursor: pointer; }
 .picked button { border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 15px; padding: 0 4px; }
-.pickrow { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 6px; }
+.pickrow { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "mk add" "md blk"; gap: 6px; }
+#fMake { grid-area: mk; } #fModel { grid-area: md; } #fAdd { grid-area: add; } #fBlock { grid-area: blk; }
+.pickrow .btn { min-width: 76px; }
 .pickrow select { padding: 8px 10px; font-size: 14px; }
 .resbar { display: flex; align-items: center; gap: 8px; }
 .err.vb { color: var(--bad); }
