@@ -2,10 +2,11 @@
 (function () {
   var REGIONS = ["dolnośląskie", "kujawsko-pomorskie", "lubelskie", "lubuskie", "łódzkie", "małopolskie", "mazowieckie", "opolskie",
     "podkarpackie", "podlaskie", "pomorskie", "śląskie", "świętokrzyskie", "warmińsko-mazurskie", "wielkopolskie", "zachodniopomorskie"];
-  // Cars from abroad (read from AutoScout24 per country): src is "AutoScout24 DE" etc.
+  // Cars from abroad: src is "<site> <country code>" (AutoScout24 DE, Marktplaats NL, 2dehands BE, willhaben AT)
   var ABROAD = { DE: "Germany", AT: "Austria", NL: "Netherlands", BE: "Belgium" };
-  var ABROAD_SRC = Object.keys(ABROAD).map(function (k) { return "AutoScout24 " + k; });
-  function countryOf(src) { var m = /^AutoScout24 ([A-Z]{2})$/.exec(src || ""); return m ? m[1] : null; }
+  var ABROAD_SITES = { DE: ["AutoScout24 DE"], AT: ["AutoScout24 AT", "willhaben AT"], NL: ["AutoScout24 NL", "Marktplaats NL"], BE: ["AutoScout24 BE", "2dehands BE"] };
+  var ABROAD_SRC = [].concat.apply([], Object.keys(ABROAD_SITES).map(function (k) { return ABROAD_SITES[k]; }));
+  function countryOf(src) { var m = / ([A-Z]{2})$/.exec(src || ""); return m && ABROAD[m[1]] ? m[1] : null; }
   // What a car from abroad costs once it's registered in Poland (2026 rules): excise (akcyza) on the price,
   // transport, and import fees (recycling fee 500 zł, inspection, translations). cfg = settings "autoImport".
   var IMPORT_DEFAULT = { DE: 2000, AT: 2800, NL: 3000, BE: 3200, fees: 950 };
@@ -72,7 +73,7 @@
     if (no.cond && no.cond.length) qb = no.cond.indexOf("used") >= 0 ? qb.not("cond", "is", null).not("cond", "in", qv(no.cond)) : qb.or("cond.is.null,cond.not.in." + qv(no.cond));
     var mk = f.market || "pl";   // pl (default) / abroad / all / one country code
     if (mk === "abroad") qb = qb.in("src", ABROAD_SRC);
-    else if (ABROAD[mk]) qb = qb.eq("src", "AutoScout24 " + mk);
+    else if (ABROAD[mk]) qb = qb.in("src", ABROAD_SITES[mk]);
     else if (mk !== "all") qb = qb.not("src", "in", "(" + ABROAD_SRC.map(function (x) { return '"' + x + '"'; }).join(",") + ")");
     if (opt && opt.since) qb = qb.gte("first_seen", opt.since);
     return qb;

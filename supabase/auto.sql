@@ -189,7 +189,7 @@ drop policy if exists read on car_places;
 create policy read on car_places for select to authenticated using (true);
 grant select on car_places to authenticated;
 create or replace function car_geo(city text, region text, src text, out lat real, out lon real, out q smallint) language plpgsql stable as $$
-declare cc text := substring(src from '^AutoScout24 ([A-Z]{2})$'); cn text;
+declare cc text := substring(src from ' (DE|AT|NL|BE)$'); cn text;
 begin
   if cc is not null then
     select x.la, x.lo into lat, lon from (values ('DE', 51.17, 10.45), ('AT', 47.6, 14.1), ('NL', 52.2, 5.6), ('BE', 50.6, 4.6)) x(c, la, lo) where x.c = cc;
@@ -368,11 +368,11 @@ begin
   create temp table obs on commit drop as
     select seg, coalesce(fuel, '') fuel, car_pw(power_hp) pw, year, mileage, price::float8 price, false sold from cars
       where user_id = o and seg is not null and year is not null and price between 2000 and 3000000 and coalesce(cond, 'used') = 'used'
-        and src !~ '^AutoScout24 [A-Z]{2}$' and last_seen > now() - interval '5 days'
+        and src !~ ' (DE|AT|NL|BE)$' and last_seen > now() - interval '5 days'
     union all
     select seg, coalesce(fuel, ''), car_pw(power_hp), year, mileage, last_price, true from car_sold
       where user_id = o and seg is not null and year is not null and last_price between 2000 and 3000000 and coalesce(cond, 'used') = 'used'
-        and src !~ '^AutoScout24 [A-Z]{2}$' and gone_at > now() - interval '180 days';
+        and src !~ ' (DE|AT|NL|BE)$' and gone_at > now() - interval '180 days';
   delete from car_market where user_id = o;
   insert into car_market (user_id, seg, fuel, pw, year, n, n_sold, med_price, p25, p75, med_km, slope)
   select o, k.seg, k.fuel, k.pw, k.year, count(*), count(*) filter (where b.sold),
@@ -395,7 +395,7 @@ begin
   if o is null then return 0; end if;
   with f as (   -- the best market row (own fuel with 8+ cars, else any fuel with 6+), adjusted for the car's mileage
     select c.key, m.n, case when m.seg is not null then round(exp(ln(m.med_price) + greatest(-0.35, least(0.35, coalesce(m.slope, -0.000003) * (coalesce(c.mileage, m.med_km) - m.med_km)))))::int end fair,
-      case when c.src ~ '^AutoScout24 [A-Z]{2}$' then   -- abroad: compare what it costs registered here (excise + transport + fees)
+      case when c.src ~ ' (DE|AT|NL|BE)$' then   -- abroad: compare what it costs registered here (excise + transport + fees)
         c.price * (1 + case when c.fuel = 'electric' then 0 when c.fuel = 'hybrid' then (case when c.engine_cc > 2000 then 0.093 else 0.0155 end)
                             else (case when c.engine_cc > 2000 then 0.186 else 0.031 end) end)
           + case substring(c.src from '[A-Z]{2}$') when 'DE' then 2000 when 'AT' then 2800 when 'NL' then 3000 else 3200 end + 950
@@ -485,7 +485,7 @@ insert into car_prices (user_id, key, price, at)
   on conflict do nothing;
 create or replace function car_geo_backfill() returns int language sql as $$
   with u as (update cars c set lat = g.lat, lon = g.lon, geo_q = g.q from cars c2 cross join lateral car_geo(c2.city, c2.region, c2.src) g
-    where c.user_id = c2.user_id and c.key = c2.key and c.lat is null and (c.city is not null or c.region is not null or c.src ~ '^AutoScout24 [A-Z]{2}$') and g.lat is not null returning 1)
+    where c.user_id = c2.user_id and c.key = c2.key and c.lat is null and (c.city is not null or c.region is not null or c.src ~ ' (DE|AT|NL|BE)$') and g.lat is not null returning 1)
   select count(*)::int from u;
 $$;
 revoke all on function car_geo_backfill() from public, anon, authenticated;

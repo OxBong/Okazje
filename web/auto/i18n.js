@@ -2,7 +2,7 @@
 (function () {
   var D = {
     "Abroad (import to Poland)": "Za granicą (import do Polski)", "Account": "Konto", "Add": "Dodaj", "Any": "Dowolna", "Any time": "Kiedykolwiek", "Any model": "Dowolny model",
-    "Also read cars abroad (AutoScout24; mobile.de blocks robots, so it isn't used)": "Czytaj też auta z zagranicy (AutoScout24; mobile.de blokuje roboty, więc go nie używamy)",
+    "Also read cars abroad (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blocks robots, so it isn't used)": "Czytaj też auta z zagranicy (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blokuje roboty, więc go nie używamy)",
     "App": "Aplikacja", "Austria": "Austria", "Automatic": "Automat", "Automatic verdicts (for tabs with “Claude checks new matches” on)": "Automatyczne oceny (dla kart z włączonym „Claude sprawdza nowe auta”)",
     "Belgium": "Belgia", "Best price, mileage, year and power are in green. Click a car for everything about it. The Excel file has the photos, all the details, and cost columns (tax, insurance, fuel, first-year total) you can edit.":
       "Najlepsza cena, przebieg, rocznik i moc są na zielono. Kliknij auto, aby zobaczyć wszystko o nim. Plik Excel ma zdjęcia, wszystkie szczegóły i kolumny kosztów (podatek, ubezpieczenie, paliwo, suma za pierwszy rok) do edycji.",
