@@ -173,6 +173,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .langpick button:hover { background: var(--accent); color: #fff; }
 .landed { font-size: 13px; color: var(--ink); background: var(--accent-soft); border-radius: 10px; padding: 6px 10px; } .landed span { color: var(--muted); }
 .tag.c-abroad { color: var(--ink); }
+.tag.deal-good { color: #3dd68c; font-weight: 700; } .tag.deal-bad { color: #ff6b6b; } .tag.deal-ok { color: var(--ink); }
+.tag.relist { color: #f5a524; }
+.hist { display: grid; gap: 8px; } .hist .hl { font-size: 15px; } .hist .hl b.good { color: var(--good); } .hist .hl b.bad { color: var(--bad); }
+.hist svg { width: 100%; height: 90px; display: block; } .hist svg text { fill: var(--muted); font-size: 10px; }
+.offer { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } .offer div { background: var(--soft); border-radius: 10px; padding: 8px 10px; }
+.offer span { display: block; font-size: 12px; color: var(--muted); } .offer b { font-size: 17px; }
+.why { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+.selnow { font-size: 12px; margin-top: 4px; } .selnow.good { color: var(--good); } .selnow.bad { color: var(--bad); }
 .mk { display: grid; gap: 4px; } .mk span { color: var(--muted); font-size: 13px; } .mk.good b { color: var(--good); } .mk.bad b { color: var(--bad); }
 .frow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btn.ghost { background: transparent; color: var(--muted); }
@@ -262,6 +270,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <label class="f"><span class="lab">Engine from (cm³)</span><input id="fCcMin" type="number" inputmode="numeric" placeholder="1000"></label>
       <label class="f"><span class="lab">Engine to (cm³)</span><input id="fCcMax" type="number" inputmode="numeric" placeholder="2000"></label>
       <label class="f s6"><span class="lab">Fuel use up to (l/100 km, real-world estimate)</span><input id="fL100" type="text" inputmode="decimal" placeholder="e.g. 7 or 6,5"></label>
+      <label class="f"><span class="lab">Within (km)</span><input id="fDist" type="number" inputmode="numeric" placeholder="e.g. 150"></label>
+      <label class="f"><span class="lab">Price vs market</span><select id="fDeal"><option value="">Any</option><option value="0">At or under</option><option value="-5">5%+ under</option><option value="-10">10%+ under</option><option value="-20">20%+ under</option></select></label>
+      <div class="hint f s6" id="distHint"></div>
       <label class="f"><span class="lab">Listed</span><select id="fDays"><option value="0">Any time</option><option value="1">Last 24 h</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option></select></label>
       <label class="f"><span class="lab">Gearbox</span><select id="fGear"><option value="any">Any</option><option value="manual">Manual</option><option value="automatic">Automatic</option></select></label>
       <div class="hint f s6">Chips: click once = only these ✓, twice = block them (red), a third time = off.</div>
@@ -285,7 +296,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   </aside>
   <section class="res">
     <div class="bar"><div class="resbar"><span class="checked" id="count"></span><button class="btn small" id="refresh" title="Load the newest data">↻ Refresh</button></div>
-      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option><option value="drop">Price just dropped</option><option value="fuel">Lowest fuel use</option></select></div>
+      <select id="sort" aria-label="Sort"><option value="new">Newest</option><option value="price">Cheapest</option><option value="year">Newest year</option><option value="km">Lowest mileage</option><option value="drop">Price just dropped</option><option value="deal">Best deals</option><option value="fuel">Lowest fuel use</option></select></div>
     <div class="grid" id="grid"></div>
     <button class="btn more" id="more" hidden>Show more</button>
   </section>
@@ -295,6 +306,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <div class="setp" id="setp" hidden><div class="setp-in wide">
   <div class="setp-top"><h2>Settings</h2><button class="x" id="setClose" aria-label="Close">×</button></div>
   <div class="setgrid">
+    <section class="sheet"><h3>Where you are</h3><div class="hint">For the distance on each car and the “Within (km)” filter.</div>
+      <div class="frow"><input id="hTown" placeholder="Gdynia" aria-label="Your town"><button class="btn small primary" id="hSave">Save</button></div><span class="hint" id="hInfo"></span></section>
     <section class="sheet"><h3>Language</h3><select id="langSel"><option value="en">English</option><option value="pl">Polski</option></select></section>
     <section class="sheet" id="appCard" hidden><h3>App</h3>
       <span class="hint" id="aVer"></span>
@@ -322,6 +335,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     <section class="sheet"><h3>Car database</h3>
       <div class="hint">Your home server reads every car listing on these sites nonstop, one page every few seconds. The first full pass takes about a day. Photos load only when you open them.</div>
       <div class="srcs" id="srcs"></div>
+      <div class="hint" id="memInfo"></div>
       <label class="f s6"><span class="lab">Only keep cars up to (zł)</span><input id="cMax" type="number" inputmode="numeric" placeholder="100000 or your highest tab price"></label>
       <div class="f s6"><span class="lab">Also read cars abroad (AutoScout24; mobile.de blocks robots, so it isn't used)</span><div class="checks" id="cAbroad">
         <label><input type="checkbox" value="DE">🇩🇪 Germany</label><label><input type="checkbox" value="AT">🇦🇹 Austria</label><label><input type="checkbox" value="NL">🇳🇱 Netherlands</label><label><input type="checkbox" value="BE">🇧🇪 Belgium</label></div></div>
@@ -447,6 +461,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (!f.picked && f.q && !f.qText) { f.qText = f.q; f.picked = []; }
     picked = (f.picked || []).slice(); drawPicked();
     $("fKmMin").value = f.kmMin || ""; $("fHpMin").value = f.powerMin || ""; $("fHpMax").value = f.powerMax || ""; $("fCcMin").value = f.ccMin || ""; $("fCcMax").value = f.ccMax || ""; $("fL100").value = f.l100Max || ""; $("fDays").value = String(f.days || 0);
+    $("fDist").value = f.distKm || ""; $("fDeal").value = f.dealMax == null ? "" : String(f.dealMax); distHint();
     triSet("fBody", f.bodies, (f.not || {}).body);
     $("fBodyText").value = f.bodyText || "";
     $("fName").value = t.name || ""; $("fQ").value = f.qText || ""; $("fMin").value = f.min || ""; $("fMax").value = f.max || "";
@@ -478,7 +493,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     t.name = $("fName").value.trim(); t.want = $("fWant").value.trim(); t.auto = $("fAuto").checked; t.notify = $("fNotify").checked;
     var qText = $("fQ").value.trim();
     t.f = { q: picked.concat(qText ? [qText] : []).join(", "), picked: picked.slice(), qText: qText, kmMin: n("fKmMin"), powerMin: n("fHpMin"), powerMax: n("fHpMax"), ccMin: n("fCcMin"), ccMax: n("fCcMax"), l100Max: (function (v) { return v > 0 ? v : null; })(parseFloat(String($("fL100").value).replace(",", "."))),
-      days: +$("fDays").value || null, bodies: tri("fBody", "in"), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
+      days: +$("fDays").value || null, distKm: n("fDist"), near: n("fDist") ? { lat: home.lat, lon: home.lon, name: home.name } : null, dealMax: $("fDeal").value === "" ? null : +$("fDeal").value, bodies: tri("fBody", "in"), bodyText: $("fBodyText").value.trim(), min: n("fMin"), max: n("fMax"), yearFrom: n("fYearFrom"), yearTo: n("fYearTo"), kmMax: n("fKm"), gearbox: $("fGear").value,
       fuels: tri("fFuel", "in"),
       conds: tri("fCond", "in"),
       src: tri("fSrc", "in"), market: $("fMarket").value,
@@ -523,6 +538,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   // ---- results from the car database ----
   var seq = 0;
   var LIST_COLS = "key,src,title,price,year,mileage,fuel,gearbox,engine,engine_cc,power,power_hp,body,city,region,url,image,photos,first_seen,cond,flags", oldDb = false, noFuel = false;
+  var MARKET_COLS = ",seg,fair,deal,deal_n,lat,lon,geo_q,relist,fresh", noMarket = false;
+  // "Where you are" (Settings): distances on cards and the "Within (km)" filter
+  var home = Q.HOME_DEFAULT;
+  try { home = JSON.parse(localStorage.autoHome || "null") || home; } catch (e) {}
+  function distHint() { $("distHint").textContent = "Distance from " + home.name + " (change it in Settings). With a distance set, cars whose site gives no town are hidden."; }
   var CARS = "cars";   // other accounts read the shared feed (view cars_shared) of the account with the home server
   var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
@@ -530,14 +550,17 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (reset) { page = 0; cars = []; }
     var my = ++seq, so = $("sort").value;
     var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
-    var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed"), { count: reset ? "exact" : undefined }), f);
+    if (noMarket) f = Object.assign({}, f, { distKm: null, dealMax: null });
+    var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed") + (noMarket ? "" : MARKET_COLS), { count: reset ? "exact" : undefined }), f);
     if (so === "fuel" && !noFuel) q = q.order("l100", { nullsFirst: false });
     else if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
+    else if (so === "deal" && !noMarket) q = q.not("deal", "is", null).order("deal").order("first_seen", { ascending: false });
     else q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
     if (reset) $("count").textContent = "Searching…";
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
       if (my !== seq) return;
       if (r.error && !oldDb && /price_was|price_at/.test(r.error.message || "")) { oldDb = true; return search(reset); }   // columns not added yet
+      if (r.error && !noMarket && /deal|fair|lat|lon|relist|fresh/.test(r.error.message || "")) { noMarket = true; return search(reset); }   // market columns not added yet
       if (r.error && !noFuel && /l100/.test(r.error.message || "")) { noFuel = true; toast("Fuel use needs a database update: run supabase/auto.sql once in Supabase"); return search(reset); }
       if (r.error) { $("grid").innerHTML = '<div class="empty">Can’t read the car database: ' + esc(r.error.message) + '.<br>Run <b>supabase/auto.sql</b> once in the Supabase SQL Editor.</div>'; $("count").textContent = ""; return; }
       // The same car can be listed twice (dealer reposts, or on two sites): show it once, preferring the copy with a photo
@@ -672,6 +695,75 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (c.year) q = q.gte("year", c.year - 1).lte("year", c.year + 1);
     q.limit(400).then(function (r) { if (r.data) { mkCache[k] = r.data; done(r.data); } });
   }
+  // ---- market memory on the car page: fair price, price history, how similar cars sold, what to offer (supabase/auto.sql car_market_info) ----
+  var infoCache = {};
+  function round500(x) { return Math.round(x / 500) * 500; }
+  function daysAgo(t) { return t ? Math.max(0, Math.round((Date.now() - new Date(t)) / 864e5)) : null; }
+  function priceChart(pts, now) {
+    if (!pts || !pts.length) return "";
+    var P = pts.map(function (p) { return [new Date(p[0]).getTime(), +p[1]]; }); P.push([Date.now(), now || P[P.length - 1][1]]);
+    var t0 = P[0][0], t1 = Math.max(P[P.length - 1][0], t0 + 864e5), lo = Math.min.apply(null, P.map(function (p) { return p[1]; })), hi = Math.max.apply(null, P.map(function (p) { return p[1]; }));
+    if (hi === lo) { hi += 500; lo -= 500; }
+    var W = 300, H = 80, x = function (t) { return 4 + (t - t0) / (t1 - t0) * (W - 8); }, y = function (v) { return 10 + (hi - v) / (hi - lo) * (H - 22); };
+    var d = P.map(function (p, i) { return (i ? "H" + x(p[0]).toFixed(1) + "V" : "M" + x(p[0]).toFixed(1) + ",") + y(p[1]).toFixed(1); }).join("");
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><path d="' + d + '" fill="none" stroke="var(--accent, #3b82f6)" stroke-width="2"/>' +
+      P.slice(0, -1).map(function (p) { return '<circle cx="' + x(p[0]).toFixed(1) + '" cy="' + y(p[1]).toFixed(1) + '" r="3" fill="var(--accent, #3b82f6)"/>'; }).join("") +
+      '<text x="4" y="' + (H - 2) + '">' + new Date(t0).toLocaleDateString("pl-PL") + '</text><text x="' + (W - 4) + '" y="' + (H - 2) + '" text-anchor="end">today</text></svg>';
+  }
+  // what to offer: start under the fair price, more room when it has been listed long or is over the market, less when it is already cheap
+  function offerFor(c, I) {
+    var price = c.price, fair = I.fair || c.fair, deal = I.deal != null ? I.deal : c.deal, days = daysAgo(I.first_seen || c.first_seen) || 0;
+    var pts = I.prices || [], dropped = pts.length > 1 && pts[pts.length - 1][1] < pts[0][1], S = I.sold || {}, why = [], open, aim;
+    if (!price) return null;
+    if (!fair) { aim = price * 0.95; open = price * 0.9; why.push("No market price for this model yet, so the usual 5–10% haggling room."); }
+    else if (deal <= -10) { aim = price * 0.97; open = price * 0.93; why.push("It is already " + (-deal) + "% under similar cars: a small ask only, or someone else buys it."); }
+    else if (deal < 5) { aim = Math.min(price, fair) * 0.95; open = aim * 0.94; why.push("Priced about like similar cars (" + zl(fair) + ")."); }
+    else { aim = fair * 0.98; open = fair * 0.92; why.push("It is " + deal + "% over similar cars (" + zl(fair) + "): offer around the market, not the asking price."); }
+    if (days > 60) { aim -= price * 0.04; open -= price * 0.03; why.push("Listed for " + days + " days: the seller is likely to accept less."); }
+    else if (days > 30) { aim -= price * 0.02; open -= price * 0.02; why.push("Listed for " + days + " days."); }
+    if (dropped) { aim -= price * 0.01; why.push("The seller already cut the price once: open to offers."); }
+    if (S.drop_pct_if > 0 && S.dropped_share > 0) why.push(Math.round(S.dropped_share * 100) + "% of similar cars that sold cut the price first, by about " + Math.round(S.drop_pct_if) + "%.");
+    var walk = fair ? Math.max(aim, Math.min(price, fair * 1.02)) : price;
+    aim = Math.min(round500(aim), price); open = Math.min(round500(open), aim); walk = Math.max(round500(walk), aim);
+    return { open: open, aim: aim, walk: walk, why: why };
+  }
+  function marketHist(c) {
+    var el = $("mkHist"); if (!el) return;
+    var key = c.key, hit = infoCache[key];
+    if (hit && Date.now() - hit.at < 5 * 60e3) return drawHist(c, hit.v);
+    if (hit && hit.busy) return;
+    infoCache[key] = { busy: 1, at: 0 };
+    sb.rpc("car_market_info", { k: key }).then(function (r) {
+      infoCache[key] = { at: Date.now(), v: r.error ? { err: r.error.message } : (r.data || {}) };
+      if (dc && dc.key === key) drawHist(dc, infoCache[key].v);
+    }, function () { delete infoCache[key]; });
+  }
+  function drawHist(c, I) {
+    var el = $("mkHist"); if (!el) return;
+    if (I.err) { el.innerHTML = '<span class="hint">The market memory needs a database update (it runs by itself after an update).</span>'; return; }
+    var h = "", M = I.market, S = I.sold || {}, fair = I.fair || c.fair, deal = I.deal != null ? I.deal : c.deal, days = daysAgo(I.first_seen || c.first_seen);
+    if (M && fair) h += '<div class="hl"><b class="' + (deal <= -5 ? "good" : deal >= 8 ? "bad" : "") + '">' + (deal <= -1 ? (-deal) + "% under the market" : deal >= 1 ? deal + "% over the market" : "At the market price") + '</b> · fair price ≈ ' + zl(fair) + '</div>' +
+      '<span class="hint">From ' + M.n + ' similar cars (' + esc(I.seg || "") + (M.fuel !== "*" ? ", " + esc(FUEL[M.fuel] || M.fuel) : "") + ', ' + (I.year - 1) + '–' + (I.year + 1) + (M.n_sold ? ", " + M.n_sold + " of them already sold" : "") +
+      '), adjusted for this car’s mileage (typical: ' + (+M.km || 0).toLocaleString("pl-PL") + ' km). Half of them ask ' + zl(M.p25) + '–' + zl(M.p75) + (Q.countryOf(c.src) ? ". Abroad: compared with the cost once registered in Poland" : "") + '.</span>';
+    else h += '<span class="hint">No market price for this model yet' + (I.seg ? " (" + esc(I.seg) + ")" : "") + ': it needs at least 6 similar cars. Updated every hour.</span>';
+    var pts = I.prices || [];
+    h += '<div><b>Price history</b> <span class="hint">' + (pts.length > 1 ? (pts.length - 1) + " change" + (pts.length > 2 ? "s" : "") + ", first " + zl(pts[0][1]) : "no change") + ' · listed ' + (days == null ? "?" : days + " day" + (days === 1 ? "" : "s")) + (c.fresh === false ? " or longer (it was already listed when the server first saw it)" : "") + '</span></div>' + (pts.length > 1 ? priceChart(pts, c.price) : "");
+    if (S.n_timed >= 5) {
+      var band = deal == null ? null : deal <= -5 ? "below" : deal >= 5 ? "above" : "around", B = band && S.bands && S.bands[band];
+      h += '<div><b>How fast similar cars sell</b><div class="hint">' + S.n_timed + ' sold in the last 6 months: half within ' + Math.round(S.days) + ' days (most ' + Math.round(S.days_p25) + '–' + Math.round(S.days_p75) + ' days)' +
+        (B && B.n >= 3 ? '. Priced like this one (' + ({ below: "under", around: "around", above: "over" })[band] + ' the market): about ' + Math.round(B.days) + ' days' : "") + '.</div></div>';
+    } else h += '<div class="hint">Time to sell: ' + (S.n || 0) + ' similar cars recorded as sold so far, it needs 5+. The server keeps learning, so this gets more accurate every day.</div>';
+    var o = offerFor(c, I);
+    if (o) {
+      var msg = "Dzień dobry, jestem zainteresowany tym autem (" + c.title + ")." + (fair && deal > -10 ? " Podobne auta z tego rocznika i z podobnym przebiegiem są wystawione średnio za ok. " + zl(fair) + "." : "") +
+        " Czy przyjmie Pan/Pani " + zl(o.open) + "? Mogę szybko umówić się na oględziny i transakcję. Pozdrawiam";
+      h += '<div><b>What to offer</b></div><div class="offer"><div><span>Open with</span><b>' + zl(o.open) + '</b></div><div><span>Aim for</span><b>' + zl(o.aim) + '</b></div><div><span>Walk away above</span><b>' + zl(o.walk) + '</b></div></div>' +
+        '<ul class="why">' + o.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' +
+        '<details><summary>Offer message to the seller</summary><pre>' + esc(msg) + '</pre><button class="btn small" data-act="copy">Copy</button></details>';
+    }
+    if (I.relist || c.relist) h += '<div class="flags"><div>♻ ' + esc(relistText({ relist: I.relist || c.relist })) + '</div></div>';
+    el.innerHTML = h;
+  }
   // Hidden cars ("not interested"): saved to the account so the phone hides them too
   var hidden = {};
   try { hidden = JSON.parse(localStorage.autoHidden || "{}"); } catch (e) { hidden = {}; }
@@ -684,10 +776,33 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     return (!cs || !cs.length || cs.indexOf(cd) >= 0) && no.indexOf(cd) < 0;
   }
   var COND_WHY = { damaged: "damaged", repaired: "repaired or after an accident", new: "new", used: "used" };
+  function dealTag(c) {
+    if (c.deal == null || !c.fair) return "";
+    var d = c.deal, cls = d <= -5 ? "deal-good" : d >= 8 ? "deal-bad" : "deal-ok";
+    var txt = d <= -1 ? (-d) + "% under market" : d >= 1 ? d + "% over market" : "Market price";
+    return '<span class="tag ' + cls + '" title="Similar cars (' + (c.deal_n || "?") + ') ask about ' + zl(c.fair) + ' for this mileage' + (Q.countryOf(c.src) ? ", counting import costs" : "") + '">' + txt + '</span>';
+  }
+  function distTag(c) {
+    if (c.lat == null || Q.countryOf(c.src)) return "";
+    var d = Q.km(home, c); if (d == null) return "";
+    return '<span class="tag" title="Straight line from ' + esc(home.name) + (c.geo_q === 2 ? " to the middle of the region (the listing gives no town we know)" : "") + '">' + (c.geo_q === 2 ? "~" : "") + d + ' km</span>';
+  }
+  function relistTag(c) { return c.relist ? '<span class="tag relist" title="' + esc(relistText(c)) + '">♻ Listed before</span>' : ""; }
+  function relistText(c) {
+    var r = c.relist || {};
+    return "Listed before" + (r.via === "vin" ? " (same VIN)" : "") + ": gone " + (r.at ? new Date(r.at).toLocaleDateString("pl-PL") : "?") + " at " + (r.price ? zl(r.price) : "?") +
+      (r.first_price && r.first_price !== r.price ? " (first asked " + zl(r.first_price) + ")" : "") + (r.km ? ", " + (+r.km).toLocaleString("pl-PL") + " km" : "") + (r.src ? " on " + r.src : "");
+  }
   function condTag(c) { return COND[c.cond] ? '<span class="tag c-' + c.cond + '">' + COND[c.cond] + '</span>' : ""; }
   function redFlags(c) {   // automatic checks + Claude's own red flag
     var v = verdicts[cur.id + c.key], fl = (c.flags || []).slice();
     var m = v && v.analysis && v.analysis.match(/RED FLAG:\s*([^\n]+)/i); if (m) fl.unshift("Claude: " + m[1].trim());
+    var r = c.relist;
+    if (r && r.km && c.mileage && r.km - c.mileage > 1000) fl.unshift("Mileage is LOWER than in its earlier listing (" + (+r.km).toLocaleString("pl-PL") + " → " + c.mileage.toLocaleString("pl-PL") + " km): possible rolled-back odometer");
+    else if (r) fl.push(relistText(c) + ". Ask why it didn’t sell.");
+    var age = new Date().getFullYear() - (c.year || 0);
+    if (c.year && age >= 1 && c.mileage && c.mileage / age > 45000) fl.push("Very high mileage for its age (" + Math.round(c.mileage / age).toLocaleString("pl-PL") + " km a year): taxi, fleet or long-distance car?");
+    if (c.year && age >= 3 && c.mileage != null && c.mileage < 1000 && c.cond !== "new") fl.push("Mileage under 1 000 km on a " + age + "-year-old car: probably a typo or fake, ask");
     return fl;
   }
   function card(c) {
@@ -704,7 +819,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       '<span class="src">' + esc(c.src) + '</span>' + (redFlags(c).length ? '<span class="flag" title="' + esc(redFlags(c).join("\n")) + '">🚩 ' + redFlags(c).length + '</span>' : "") + '<span class="cnt">' + (nPh > 1 ? nPh + " photos" : "Tap for details") + '</span></div>' +
       '<div class="body"><h3 data-act="open">' + esc(c.title) + '</h3>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
-      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + dropTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") + fuelLine(c) + landedLine(c) + vb +
+      '<div class="tags">' + dealTag(c) + condTag(c) + flagTag(c) + dropTag(c) + relistTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + distTag(c) + '</div>' + fuelLine(c) + landedLine(c) + vb +
       (ask[0].trim() ? '<details><summary>' + aiName() + '’s full analysis</summary><pre>' + esc(ask[0].trim()) + '</pre></details>' : "") +
       (ask[1] ? '<details><summary>Message to the seller</summary><pre>' + esc(ask[1].trim()) + '</pre><button class="btn small" data-act="copy">Copy</button></details>' : "") +
       '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a>' + pickBtn(c) + '<button class="btn small ghost" data-act="hide" title="Not interested: hide this car">Hide</button></div></div></article>';
@@ -840,17 +955,18 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     $("detSide").innerHTML = '<section class="sheet" data-key="' + esc(c.key) + '"><span class="tag" style="justify-self:start">' + esc(c.src) + '</span><h2>' + esc(c.title) + '</h2>' +
       '<div class="pr"><b>' + zl(c.price) + '</b><span>listed ' + ago(c.first_seen) + '</span></div>' +
       (c.price_was && c.price_was !== c.price ? '<div class="hint">Price changed ' + ago(c.price_at) + ': was ' + zl(c.price_was) + '</div>' : "") + landedLine(c) + fuelLine(c, true) +
-      (tags.length || c.cond ? '<div class="tags">' + condTag(c) + flagTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
+      (tags.length || c.cond ? '<div class="tags">' + dealTag(c) + condTag(c) + flagTag(c) + distTag(c) + relistTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
       (!fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
       '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
+      '<section class="sheet"><h3>Price history and what to offer</h3><div id="mkHist" class="hist"><span class="loading">Loading the market memory…</span></div></section>' +
       landedHtml(c) + historyHtml(c) +
       '<section class="sheet" data-key="' + esc(c.key) + '"><h3>' + aiName() + '</h3>' + verdictHtml(c) + '</section>' +
       '<section class="sheet"><h3>Details</h3>' + (keys.length ? '<div class="specs">' + keys.map(function (k) { return '<div>' + esc(k) + '</div><div>' + esc(sp[k]) + '</div>'; }).join("") + '</div>' : '<span class="loading">' + (dc.loading ? "Loading…" : "Couldn\u2019t load the details here. Use Open on " + esc(c.src) + ".") + '</span>') + '</section>';
     $("detDesc").textContent = c.descr || (dc.loading ? "Loading…" : "No description loaded.");
     $("detOpen").href = c.url; $("detOpen").textContent = "Open on " + c.src;
-    marketCheck(c);
+    marketCheck(c); marketHist(c);
   }
   function openCar(c) {
     dc = Object.assign({}, c); dI = 0; $("det").hidden = false; $("det").scrollTop = 0; drawDet();
@@ -979,7 +1095,18 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       $("srcs").innerHTML = Object.keys(x.src || {}).sort().map(function (k) { return '<div><span>' + esc(k) + '</span><span class="ok">' + (+x.src[k]).toLocaleString("pl-PL") + ' listed now</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
     }).catch(function () {});
   }
+  // how much the market memory holds (it gets better the longer the server runs)
+  function memStatus() {
+    sb.rpc("car_memory_stats").then(function (r) {
+      var m = r && r.data; if (!m) return;
+      var g = (crawl && crawl.gone) || {}, al = 0, go = 0; Object.keys(g).forEach(function (k) { al += g[k].alive || 0; go += g[k].gone || 0; });
+      $("memInfo").textContent = "Market memory: " + (+m.sold).toLocaleString("pl-PL") + " cars that left the sites (" + (+m.removed).toLocaleString("pl-PL") + " confirmed removed), " +
+        (+m.prices).toLocaleString("pl-PL") + " prices recorded, " + (+m.models).toLocaleString("pl-PL") + " models with a market price" + (m.at ? " · updated " + ago(m.at) : "") +
+        (al + go ? ". Still-listed checks: " + al.toLocaleString("pl-PL") + " still there, " + go.toLocaleString("pl-PL") + " gone." : ".");
+    }, function () {});
+  }
   function status() {
+    memStatus();
     if (CARS === "cars_shared") { $("checkBtn").hidden = true; return feedStatus(); }
     return Promise.all([DB.getSetting("autoCrawl"), DB.getSetting("autoCrawlCfg")]).then(function (r) {
       crawl = r[0]; var s = $("sync");
@@ -996,7 +1123,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   // ---- Settings panel (#setp): open, save buttons, hidden cars, Check now ----
   function openSettings() {
-    status(); $("setp").hidden = false;
+    status(); $("setp").hidden = false; $("hTown").value = home.name; $("hInfo").textContent = "";
     DB.getSetting("autoClaude").then(function (c) { c = c || {}; $("clMode").value = c.mode || "on"; $("clModel").value = c.model || "haiku"; $("clPerDay").value = c.perDay || ""; });
     DB.getSetting("ntfy").then(function (t) { $("nTopic").value = t || ""; });
     var ic = Object.assign({}, Q.IMPORT_DEFAULT, impCfg || {}); ["DE", "AT", "NL", "BE"].forEach(function (k) { $("i" + k).value = ic[k]; }); $("iFees").value = ic.fees; showHid();
@@ -1014,6 +1141,15 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     });
   }
   $("setBtn").onclick = openSettings;
+  $("hSave").onclick = function () {
+    var t = $("hTown").value.trim(); if (!t) return;
+    sb.rpc("car_place", { town: t }).then(function (r) {
+      if (!r.data) { $("hInfo").textContent = "Couldn’t find that town. Try the main town near you."; return; }
+      home = { name: r.data.name, lat: r.data.lat, lon: r.data.lon }; localStorage.autoHome = JSON.stringify(home); DB.setSetting("autoHome", home).catch(function () {});
+      tabs.forEach(function (x) { if (x.f && x.f.distKm) x.f.near = { lat: home.lat, lon: home.lon, name: home.name }; }); saveTabs();
+      $("hInfo").textContent = "Saved: " + home.name + " (" + r.data.region + ")"; distHint(); search(true);
+    }, function () { $("hInfo").textContent = "Couldn’t check the town right now."; });
+  };
   $("setClose").onclick = function () { $("setp").hidden = true; };
   $("cSave").onclick = function () {
     var ab = [].map.call($("cAbroad").querySelectorAll("input:checked"), function (i) { return i.value; });
@@ -1072,7 +1208,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     return { key: r.key, src: r.src, title: r.title, url: r.url, price: r.price, year: r.year, mileage: r.mileage, fuel: r.fuel, gearbox: r.gearbox,
       engine: r.engine, engine_cc: r.engine_cc, power: r.power, power_hp: r.power_hp, body: r.body, cond: r.cond, flags: r.flags || [], city: r.city, region: r.region, l100: r.l100, l100_listed: r.l100_listed,
       image: r.image || (r.photos && r.photos[0]) || null, photos: (r.photos || []).slice(0, 4), specs: r.specs || null, descr: String(r.descr || "").slice(0, 1500),
-      first_seen: r.first_seen, verdict: v ? v.verdict : null, at: new Date().toISOString() };
+      first_seen: r.first_seen, verdict: v ? v.verdict : null, at: new Date().toISOString(),
+      seg: r.seg, fair: r.fair, deal: r.deal, deal_n: r.deal_n, lat: r.lat, lon: r.lon, geo_q: r.geo_q, relist: r.relist || null };
   }
   function selToggle(c, after) {
     if (isSel(c.key)) { sel = sel.filter(function (s) { return s.key !== c.key; }); selSave(); toast("Removed from Selected"); return after && after(); }
@@ -1087,6 +1224,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     ["Price", function (c) { return c.price ? zl(c.price) : ""; }, "price", 1],
     ["Year", function (c) { return c.year || ""; }, "year", -1],
     ["Mileage", function (c) { return c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : ""; }, "mileage", 1],
+    ["Vs market", function (c) { return c.deal == null || !c.fair ? "" : (c.deal < 0 ? -c.deal + "% under" : c.deal > 0 ? c.deal + "% over" : "At market") + " (≈ " + zl(c.fair) + ")"; }, "deal", 1],
+    ["Distance", function (c) { var d = Q.countryOf(c.src) ? null : Q.km(home, c); return d == null ? "" : (c.geo_q === 2 ? "~" : "") + d + " km"; }],
     ["Fuel", function (c) { return FUEL[c.fuel] || ""; }],
     ["Fuel use", function (c) { var u = Q.fuelUse(c); return u ? u.text + (u.est ? " (est.)" : "") : ""; }, "l100", 1],
     ["Gearbox", function (c) { return c.gearbox === "automatic" ? "Automatic" : c.gearbox === "manual" ? "Manual" : ""; }],
@@ -1100,13 +1239,31 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     ["Claude", function (c) { return c.verdict || ""; }],
     ["Cost in Poland", function (c) { var L = Q.landed(c, impCfg); return L ? zl(L.total) + " (import)" : c.price ? zl(c.price * 1.02) + " (with PCC-3 2%)" : ""; }, "cost", 1]
   ];
+  // what happened to the Selected cars since you picked them (price now, or gone)
+  var selNow = {}, selNowAt = 0;
+  function selLive() {
+    if (Date.now() - selNowAt < 60e3 || !sel.length) return; selNowAt = Date.now();
+    var keys = sel.map(function (c) { return c.key; });
+    Promise.all([sb.from(CARS).select("key,price").in("key", keys), sb.from(hasServer ? "car_sold" : "car_sold_shared").select("key,why,gone_at,last_price").in("key", keys)]).then(function (r) {
+      var now = {}; ((r[0] && r[0].data) || []).forEach(function (c) { now[c.key] = { price: c.price }; });
+      ((r[1] && r[1].data) || []).forEach(function (g) { if (!now[g.key]) now[g.key] = { gone: g.why, at: g.gone_at, price: g.last_price }; });
+      selNow = now; if (!$("selp").hidden) selDraw();
+    }).catch(function () {});
+  }
+  function selNowLine(c) {
+    var x = selNow[c.key]; if (!x) return "";
+    if (x.gone) return '<div class="selnow bad">Gone ' + ago(x.at) + (x.gone === "removed" ? ": listing removed, probably sold" : ": not listed any more") + (x.price ? " (last " + zl(x.price) + ")" : "") + '</div>';
+    if (x.price && c.price && x.price !== c.price) return '<div class="selnow ' + (x.price < c.price ? "good" : "bad") + '">Now ' + zl(x.price) + ' (' + zl(c.price) + ' when selected)</div>';
+    return "";
+  }
   function selDraw() {
+    selLive();
     $("selCount").textContent = sel.length ? "(" + sel.length + ")" : "";
     if (!sel.length) { $("selTable").innerHTML = '<tr><td class="empty">Nothing selected yet. Press ☆ Select on any car in your tabs.</td></tr>'; return; }
     sel.forEach(function (c) { var L = Q.landed(c, impCfg); c.cost = L ? L.total : c.price ? Math.round(c.price * 1.02) : null; });
     var best = {}; SEL_ROWS.forEach(function (r) { if (!r[2]) return; var vals = sel.map(function (c) { return c[r[2]]; }).filter(function (v) { return v; }); if (vals.length > 1) best[r[2]] = r[3] > 0 ? Math.min.apply(null, vals) : Math.max.apply(null, vals); });
     var h = '<tr><th></th>' + sel.map(function (c) { return '<td class="top" data-key="' + esc(c.key) + '">' + (c.image ? '<img referrerpolicy="no-referrer" src="' + esc(c.image) + '" data-act="open" alt="">' : '<div class="noimg" data-act="open">No photo</div>') +
-      '<b data-act="open">' + esc(c.title) + '</b><div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a><button class="btn small" data-act="unpick">Remove</button></div></td>'; }).join("") + '</tr>';
+      '<b data-act="open">' + esc(c.title) + '</b>' + selNowLine(c) + '<div class="acts"><a class="btn small primary" href="' + esc(c.url) + '" target="_blank" rel="noopener">Open listing</a><button class="btn small" data-act="unpick">Remove</button></div></td>'; }).join("") + '</tr>';
     SEL_ROWS.forEach(function (r) {
       h += '<tr><th>' + r[0] + '</th>' + sel.map(function (c) { var good = r[2] && best[r[2]] != null && c[r[2]] === best[r[2]]; return '<td' + (good ? ' class="best"' : "") + '>' + esc(r[1](c)) + '</td>'; }).join("") + '</tr>';
     });
@@ -1207,6 +1364,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   // ---- startup after login: settings, tabs (+ this computer's car tabs), #car= / #selected windows, realtime ----
   function start() {
     $("login").hidden = true; $("app").hidden = false;
+    distHint(); DB.getSetting("autoHome").then(function (h) { if (h && h.lat) { home = h; localStorage.autoHome = JSON.stringify(h); distHint(); if (cur) draw(); } }).catch(function () {});
     $("langSel").value = AutoLang.get(); $("langSel").onchange = function () { AutoLang.set(this.value); };
     DB.getSetting("autoLang").then(function (l) { if (l && !localStorage.autoLang) AutoLang.set(l); }).catch(function () {});
     $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");

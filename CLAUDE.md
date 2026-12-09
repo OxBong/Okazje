@@ -23,7 +23,17 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 | `auto-desktop/` | Electron app: `main.js` (loads the website, windows, auto-update), `preload.js` (`window.checkerauto` API), `ai.js` (user's own AI keys). |
 | `supabase/auto.sql` | Database (idempotent; runs on merge via "Database update" workflow). Tables: cars, car_verdicts, car_jobs, car_feed, car_wanted; view cars_shared. |
 
-Settings keys: autoTabs (search tabs, server reads them), autoCrawl (server status, owner only), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
+| `supabase/places.csv` | Polish towns with coordinates (GeoNames), loaded by the Database update workflow; rebuild with `tools/places/make_places.py`. |
+| `.github/workflows/market.yml` | Hourly `car_market_refresh()`: archives cars unseen 10+ days, recomputes market medians and every car's `fair`/`deal`. |
+
+## Market memory (auto.sql bottom section)
+- Triggers on `cars`: `seg` (make+model from title, `car_seg`), `lat/lon/geo_q` (town -> `car_places`, else region middle, abroad = country middle), price history -> `car_prices`, delete -> snapshot in `car_sold` (`removed` if checked/seen within a day, else `expired`), a returning key is restored from `car_sold`, relisted cars get `relist` (VIN or model+year+fuel+km±1%+town).
+- `fresh` = found on a newest page (first_seen ≈ listing date); only fresh cars count for time-to-sell.
+- Server (auto-checker.js "Is it still listed?" section): lanes re-open cars unseen 2+ days (Selected first, every 6 h), `car_gone()` archives; `watchSelected()` pushes price drops / gone for the owner's Selected.
+- Page: `dealTag/distTag/relistTag` on cards, sort "deal", filters `distKm`+`near` / `dealMax` (query.js), car page `marketHist()` -> RPC `car_market_info` (fair, price chart, sold stats, offer helper), Settings "Where you are" (`autoHome`, RPC `car_place`), `car_memory_stats`.
+- Test SQL locally: Postgres 16 is in the container (`/usr/lib/postgresql/16/bin`), stub `auth.uid()`/roles, run main's auto.sql, seed, then the new one twice.
+
+Settings keys: autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
 
 ## Rules
 - Plain public fetches only. A site that blocks (403/captcha, e.g. mobile.de) is not added. No bot-protection evasion.
