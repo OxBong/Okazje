@@ -29,6 +29,7 @@ input, select, textarea { font-size: 16px; background: var(--soft); border: 1px 
 .nf { position: relative; display: block; }
 .nf input { padding-right: 34px; }
 .nf .sp { position: absolute; right: 4px; top: 4px; bottom: 4px; display: flex; flex-direction: column; gap: 2px; }
+@media (hover: hover) { .nf .sp { opacity: 0; transition: opacity .12s; } .nf:hover .sp, .nf:focus-within .sp { opacity: 1; } }
 .nf .sp button { flex: 1; width: 26px; border: 0; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 9px; line-height: 1; cursor: pointer; padding: 0; }
 .nf .sp button:hover { color: var(--text, #fff); background: var(--accent-soft); }
 input:focus, select:focus, textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); }
