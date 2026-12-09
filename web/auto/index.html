@@ -374,6 +374,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <script src="models.js"></script>
 <script>
 (function () {
+  // ---- state + small helpers (esc, zl, ago, toast, uid) ----
   var $ = function (id) { return document.getElementById(id); };
   var sb = DB.sb, Q = AutoQuery, tabs = [], cur = null, cars = [], verdicts = {}, pending = {}, page = 0, PAGE = 48, crawl = null;
   var FUEL = { petrol: "Petrol", lpg: "Petrol + LPG", diesel: "Diesel", hybrid: "Hybrid", electric: "Electric", other: "Other fuel" };
@@ -458,6 +459,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     triSet("fRegion", f.regions, (f.not || {}).region);
     search(true);
   }
+  // ---- filter form: tri-state chips, readForm() -> tab.f (Q.apply in query.js turns it into the DB query) ----
   function n(id) { var v = parseInt($(id).value, 10); return v > 0 ? v : null; }
   // Filter chips have 3 states: click once = only these (✓), twice = never these (red, crossed out), third time = off
   function triState(i, st) { i.dataset.s = st || ""; i.checked = st === "in"; i.indeterminate = st === "out"; i.parentNode.classList.toggle("no", st === "out"); i.parentNode.title = st === "out" ? "Blocked: these are hidden. Click again to clear." : ""; }
@@ -593,6 +595,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (!quiet) { toast("This car was removed from " + c.src + " (probably sold)"); $("det").hidden = true; dc = null; }
     var el = document.querySelector('.car[data-key="' + c.key.replace(/"/g, '\\"') + '"]'); if (el) el.remove();
   }
+  // ---- car card bits: tags, fuel line, landed cost, VIN/history, market check, fits(), card() ----
   var COND = { new: "New", repaired: "Repaired", damaged: "Damaged" };
   var FLAG = { DE: "🇩🇪", AT: "🇦🇹", NL: "🇳🇱", BE: "🇧🇪" };
   function flagTag(c) { var cc = Q.countryOf(c.src); return cc ? '<span class="tag c-abroad">' + FLAG[cc] + " " + esc(Q.ABROAD[cc]) + '</span>' : ""; }
@@ -991,6 +994,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var ab = Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(Q.ABROAD); $("cAbroad").querySelectorAll("input").forEach(function (i) { i.checked = ab.indexOf(i.value) >= 0; });
     }).catch(function () {});
   }
+  // ---- Settings panel (#setp): open, save buttons, hidden cars, Check now ----
   function openSettings() {
     status(); $("setp").hidden = false;
     DB.getSetting("autoClaude").then(function (c) { c = c || {}; $("clMode").value = c.mode || "on"; $("clModel").value = c.model || "haiku"; $("clPerDay").value = c.perDay || ""; });
@@ -1126,6 +1130,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     try { sel = JSON.parse(e.newValue || "[]"); } catch (x) { sel = []; }
     selBadge(); if (!$("selp").hidden) selDraw(); draw();
   });
+  // ---- Excel export of Selected (ExcelJS loaded on demand) ----
   function loadScript(src) { return new Promise(function (ok, bad) { if (window.ExcelJS) return ok(); var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }); }
   async function photoB64(url) {
     try {
@@ -1199,6 +1204,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     btn.disabled = false; btn.textContent = "Export to Excel";
   };
 
+  // ---- startup after login: settings, tabs (+ this computer's car tabs), #car= / #selected windows, realtime ----
   function start() {
     $("login").hidden = true; $("app").hidden = false;
     $("langSel").value = AutoLang.get(); $("langSel").onchange = function () { AutoLang.set(this.value); };
