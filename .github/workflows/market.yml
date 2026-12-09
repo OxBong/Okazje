@@ -16,3 +16,5 @@ jobs:
           if [ -z "$DB" ]; then echo "::warning::SUPABASE_DB_URL secret not set"; exit 0; fi
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
           psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "set statement_timeout = 0" -c "select car_market_refresh()"
+          # fair price + deal score per car, 10 000 at a time until nothing changes
+          for i in $(seq 1 40); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = 0" -c "select car_deals_batch(10000)" | tail -1); echo "deal scores set: $n"; [ "$n" = "0" ] && break; done
