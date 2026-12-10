@@ -1,0 +1,16 @@
+name: tmp plan
+on: { push: { branches: [claude/project-thread-58daag] } }
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - env: { DB: "${{ secrets.SUPABASE_DB_URL }}" }
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+          W="user_id = (select owner from car_feed limit 1) and last_seen >= now() - interval '5 days' and title not ilike '%mercedes%' and title not ilike '%audi%' and title not ilike '%bmw%' and price >= 20000 and price <= 40000 and mileage <= 200000 and flags is null and src not in ('AutoScout24 DE','AutoScout24 AT','willhaben AT','AutoScout24 NL','Marktplaats NL','AutoScout24 BE','2dehands BE')"
+          psql "$DB" -q -c "select count(*) total, count(*) filter (where flags is not null) flagged, pg_size_pretty(pg_total_relation_size('cars')) size from cars"
+          psql "$DB" -q -c "select indexrelname, idx_scan, pg_size_pretty(pg_relation_size(indexrelid)) from pg_stat_user_indexes where relname='cars' order by 1"
+          psql "$DB" -q -c "explain (analyze, buffers) select key from cars where $W order by first_seen desc limit 48"
+          psql "$DB" -q -c "explain (analyze, buffers) select count(*) from cars where $W"
+          psql "$DB" -q -c "explain (analyze, buffers) select key from cars where user_id = (select owner from car_feed limit 1) and last_seen >= now() - interval '5 days' and src not in ('AutoScout24 DE') order by first_seen desc limit 48"
