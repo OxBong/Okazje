@@ -56,7 +56,7 @@ do $$ declare t text; begin
   foreach t in array array['cars','car_verdicts','car_jobs'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists own on %I', t);
-    execute format('create policy own on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+    execute format('create policy own on %I for all using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
     execute format('grant select, insert, update, delete on %I to authenticated', t);
   end loop;
   foreach t in array array['car_verdicts'] loop
@@ -81,11 +81,14 @@ drop view if exists cars_shared;
 create view cars_shared as select * from cars where user_id = (select owner from car_feed limit 1);
 revoke all on cars_shared from anon, authenticated;
 grant select on cars_shared to authenticated;
--- Numbers for the shared feed (other accounts can't read the owner's crawl status): cars per site + last update
+-- Numbers for the shared feed (other accounts can't read the owner's crawl status): cars per site + last update.
+-- Counting 190k cars on every page load was slow on the small free database, so the per-site counts are kept in
+-- car_feed_cache (refreshed hourly by car_market_refresh) and the total/time come from the server's own status.
+create table if not exists car_feed_cache (id int primary key default 1, src json, at timestamptz);
+alter table car_feed_cache enable row level security;
 create or replace function car_feed_stats() returns json language sql stable security definer set search_path = public as $$
-  select json_build_object('total', coalesce(sum(n), 0), 'at', max(at), 'src', coalesce(json_object_agg(src, n), '{}'::json))
-  from (select src, count(*) n, max(last_seen) at from cars
-        where user_id = (select owner from car_feed limit 1) and last_seen > now() - interval '5 days' group by src) s;
+  select json_build_object('total', coalesce((s.value->>'total')::int, 0), 'at', s.value->>'at', 'src', coalesce((select src from car_feed_cache where id = 1), '{}'::json))
+  from (select (select value from settings where key = 'autoCrawl' and user_id = (select owner from car_feed limit 1)) value) s;
 $$;
 revoke all on function car_feed_stats() from public, anon;
 grant execute on function car_feed_stats() to authenticated;
@@ -239,7 +242,7 @@ do $$ declare t text; begin
   foreach t in array array['car_prices','car_sold','car_market'] loop
     execute format('alter table %I enable row level security', t);
     execute format('drop policy if exists own on %I', t);
-    execute format('create policy own on %I for all using (user_id = auth.uid()) with check (user_id = auth.uid())', t);
+    execute format('create policy own on %I for all using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))', t);
     execute format('grant select, insert, update, delete on %I to authenticated', t);
   end loop;
 end $$;
@@ -384,6 +387,9 @@ begin
   join obs b on b.seg = k.seg and b.year between k.year - 1 and k.year + 1 and (k.fuel = '*' or b.fuel = k.fuel) and (k.pw = 0 or b.pw = k.pw)
   group by k.seg, k.fuel, k.pw, k.year having count(*) >= 5;
   get diagnostics n_seg = row_count;
+  insert into car_feed_cache (id, src, at)
+    select 1, coalesce(json_object_agg(src, n), '{}'::json), now() from (select src, count(*) n from cars where user_id = o and last_seen > now() - interval '5 days' group by src) x
+    on conflict (id) do update set src = excluded.src, at = excluded.at;
   return json_build_object('expired', n_exp, 'market_rows', n_seg);
 end $$;
 revoke all on function car_market_refresh() from public, anon, authenticated;
