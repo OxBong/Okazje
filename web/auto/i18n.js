@@ -1,6 +1,8 @@
 // CheckerAuto in Polish: translates the page's English text in place (static and dynamic), chosen in Settings or on first start.
 (function () {
   var D = {
+    "Searching…": "Szukam…",
+    "Loading cars…": "Wczytuję auta…",
     "Many cars match": "Pasuje wiele aut",
     "The car database is busy right now. Try Show more again in a minute.": "Baza aut jest teraz zajęta. Spróbuj „Pokaż więcej” za minutę.",
     "The car database is busy right now (it recalculates market prices every hour). Press Refresh in a minute.": "Baza aut jest teraz zajęta (co godzinę przelicza ceny rynkowe). Naciśnij Odśwież za minutę.",

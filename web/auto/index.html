@@ -71,6 +71,7 @@ textarea { resize: vertical; min-height: 64px; }
 .bar select { width: auto; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); padding: 7px 12px; font-size: 14px; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+@media (max-width: 700px) { .top { padding: 8px 12px; } .top-in { flex-wrap: wrap; } .topbtns { width: 100%; overflow-x: auto; scrollbar-width: none; } .topbtns::-webkit-scrollbar { display: none; } .topbtns .btn { flex: none; padding: 7px 10px; font-size: 13px; } #refreshTop { display: none; } }
 @media (max-width: 420px) { .grid { grid-template-columns: minmax(0,1fr); } }
 #grid { min-height: 100vh; align-content: start; }   /* fewer results never shrink the page, so the filters don't jump */
 .car { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; display: grid; align-content: start; min-width: 0; }
@@ -615,8 +616,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       });
     });
   }
+  var loading = false;
   function search(reset, tries) {
-    if (reset) { page = 0; cars = []; }
+    if (reset) { page = 0; cars = []; loading = true; }
     var my = ++seq, so = $("sort").value;
     var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
     if (noMarket) f = Object.assign({}, f, { distKm: null, dealMax: null });
@@ -630,6 +632,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
       $("more").disabled = false; $("more").textContent = "Show more";
       if (my !== seq) return;
+      if (!r.error || !SLOW.test(r.error.message || "") || (tries || 0) >= 2) loading = false;
       // busy database (e.g. the hourly market recalculation): try again by itself before showing an error
       if (r.error && SLOW.test(r.error.message || "") && (tries || 0) < 2) return setTimeout(function () { if (my === seq) search(reset, (tries || 0) + 1); }, 2000 + 2000 * (tries || 0));
       if (r.error && SLOW.test(r.error.message || "")) { if (!reset) { page--; return toast("The car database is busy right now. Try Show more again in a minute."); } $("grid").innerHTML = '<div class="empty">The car database is busy right now (it recalculates market prices every hour). Press Refresh in a minute.</div>'; $("count").textContent = ""; return; }
@@ -662,6 +665,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   function draw() {
     cars = cars.filter(fits);
     var g = $("grid");
+    if (!cars.length && loading) { g.innerHTML = '<div class="empty">Loading cars…</div>'; return; }
     if (!cars.length) { g.innerHTML = '<div class="empty">' + (crawl && crawl.total ? "No cars match this filter right now. Loosen it a bit, or turn on “Claude checks new matches” to hear about new ones." : "The car database is still empty. Your home server starts filling it after the update; the first cars show up within minutes.") + '</div>'; fillPhotos(); return; }
     var have = {};
     Array.prototype.slice.call(g.children).forEach(function (el) { if (el._h && el.dataset.key) have[el.dataset.key] = el; else el.remove(); });
@@ -1239,7 +1243,6 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }, function () {});
   }
   function status() {
-    memStatus();
     if (CARS === "cars_shared") { $("checkBtn").hidden = true; return feedStatus(); }
     return Promise.all([DB.getSetting("autoCrawl"), DB.getSetting("autoCrawlCfg")]).then(function (r) {
       crawl = r[0]; var s = $("sync");
@@ -1256,7 +1259,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   // ---- Settings panel (#setp): open, save buttons, hidden cars, Check now ----
   function openSettings() {
-    status(); $("setp").hidden = false; $("hTown").value = home.name; $("hInfo").textContent = "";
+    status(); memStatus(); $("setp").hidden = false; $("hTown").value = home.name; $("hInfo").textContent = "";
     DB.getSetting("autoClaude").then(function (c) { c = c || {}; $("clMode").value = c.mode || "on"; $("clModel").value = c.model || "haiku"; $("clPerDay").value = c.perDay || ""; });
     DB.getSetting("ntfy").then(function (t) { $("nTopic").value = t || ""; });
     var ic = Object.assign({}, Q.IMPORT_DEFAULT, impCfg || {}); ["DE", "AT", "NL", "BE"].forEach(function (k) { $("i" + k).value = ic[k]; }); $("iFees").value = ic.fees; showHid();
@@ -1502,10 +1505,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     DB.getSetting("autoLang").then(function (l) { if (l && !localStorage.autoLang) AutoLang.set(l); }).catch(function () {});
     $("fRegion").innerHTML = Q.REGIONS.map(function (r) { return '<label><input type="checkbox" value="' + r + '">' + r.charAt(0).toUpperCase() + r.slice(1) + '</label>'; }).join("");
     if (innerWidth <= 860) $("filtBox").open = false;
-    DB.getSetting("autoCrawl").catch(function () { return null; }).then(function (st) {
+    // these three don't depend on each other: ask for them at once (each is a round trip, slow on a phone)
+    Promise.all([DB.getSetting("autoCrawl").catch(function () { return null; }), loadAI(), DB.getSetting("autoTabs")]).then(function (a) {
+      var st = a[0], t = a[2];
       hasServer = !!st; CARS = hasServer ? "cars" : "cars_shared"; status();
-      return loadAI();
-    }).then(function () { setTimeout(autoLocal, 60e3); return DB.getSetting("autoTabs"); }).then(function (t) {
+      setTimeout(autoLocal, 60e3);
       tabs = Array.isArray(t) && t.length ? t : [newTab()];
       try { tabs = tabs.concat(JSON.parse(localStorage.autoCarTabs || "[]").filter(function (x) { return x && x.car && x.c; })); } catch (e) {}
       var wk = /^#car=/.test(location.hash) ? decodeURIComponent(location.hash.slice(5)) : null;
