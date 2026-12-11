@@ -27,7 +27,7 @@ jobs:
           psql "$DB" -v ON_ERROR_STOP=1 -q -c "truncate car_places" -c "\\copy car_places from 'supabase/places.csv' csv header"
           for i in $(seq 1 30); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = '5min'" -c "select car_geo_backfill(20000)" | tail -1); echo "cars placed: $n"; [ "$n" = "0" -o -z "$n" ] && break; done
           psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "set statement_timeout = '15min'" -c "select car_market_refresh()" || echo "::warning::market refresh ran out of time; the market job (every 6 h) does it"
-          for i in $(seq 1 30); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = 0" -c "select car_flags_batch(10000)" | tail -1); echo "flags cleared: $n"; [ "$n" = "0" ] && break; done
-          for i in $(seq 1 60); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = 0" -c "select car_slim_batch(5000)" | tail -1); echo "slimmed: $n"; [ "$n" = "0" ] && break; done
+          for i in $(seq 1 30); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = '5min'" -c "select car_flags_batch(10000)" | tail -1); echo "flags cleared: $n"; [ "$n" = "0" -o -z "$n" ] && break; done
+          for i in $(seq 1 60); do n=$(psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -c "set statement_timeout = '5min'" -c "select car_slim_batch(5000)" | tail -1); echo "slimmed: $n"; [ "$n" = "0" -o -z "$n" ] && break; done
           k=""; for i in $(seq 1 200); do k=$(echo "set statement_timeout = '5min'; select coalesce(car_deals_range(10000, nullif(:'k', '')), '')" | psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -v k="$k" | tail -1) || exit 1; [ -z "$k" ] && { echo "deal scores: $i slices"; break; }; done
           echo "Database updated"
