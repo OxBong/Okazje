@@ -1,8 +1,8 @@
-# CheckerAuto market memory, every hour: archives cars gone for 10+ days, recomputes the market prices per model/year
+# CheckerAuto market memory, every 6 hours: archives cars gone for 10+ days, recomputes the market prices per model/year
 # (car_market) and every car's fair price + deal score. Needs the repo secret SUPABASE_DB_URL. Prints only counts.
 name: Market update
 on:
-  schedule: [{ cron: "23 * * * *" }]
+  schedule: [{ cron: "23 */6 * * *" }]
   workflow_dispatch:
 concurrency: market-update
 jobs:
