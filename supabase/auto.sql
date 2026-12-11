@@ -34,10 +34,9 @@ alter table cars add column if not exists l100 real generated always as (
       * (case when body in ('suv', 'minivan', 'pickup') then 1.1 else 1 end)
       * (case when year < 2005 then 1.08 else 1 end)))::numeric, 1)::real
   end) stored;
-create index if not exists cars_l100 on cars (user_id, l100);
+-- cars_l100 / cars_seen / cars_geo: rebuilt without user_id at the bottom (2026-12-11, half the size)
 create index if not exists cars_src on cars (user_id, src);
 create index if not exists cars_drop on cars (user_id, price_at desc);
-create index if not exists cars_seen on cars (user_id, last_seen);
 create index if not exists cars_first on cars (user_id, first_seen desc);
 create index if not exists cars_price on cars (user_id, price);
 create table if not exists car_verdicts (
@@ -133,7 +132,6 @@ alter table cars add column if not exists fresh boolean;     -- first found on a
 alter table cars add column if not exists checked_at timestamptz;  -- last "is it still listed?" check by the server
 alter table cars add column if not exists relist jsonb;      -- the same car was listed before: {at, first, price, km, src, via}
 create index if not exists cars_deal on cars (user_id, deal);
-create index if not exists cars_geo on cars (user_id, lat, lon);
 create index if not exists cars_seg on cars (user_id, seg, year);
 
 create or replace function car_norm(t text) returns text language sql immutable as $$
@@ -562,3 +560,18 @@ delete from car_sold where src = 'AutoScout24';
 drop index if exists cars_title_trgm;
 -- the crawler updates every row it sees again (last_seen): clean up old row versions sooner, so reads stay fast
 alter table cars set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
+
+-- 2026-12-11: the database is near the free 500 MB. Every car belongs to one account (the home server's), so user_id in these
+-- indexes only doubled their size (cars_geo 27 MB, cars_l100 25 MB, cars_seen 16 MB). Built concurrently (the crawler keeps writing),
+-- then the old ones dropped; an interrupted build is dropped and done again next time.
+do $$ declare i text; begin
+  foreach i in array array['cars_l100b', 'cars_seen2', 'cars_geo2'] loop
+    if exists (select 1 from pg_index x join pg_class c on c.oid = x.indexrelid where c.relname = i and not x.indisvalid) then execute format('drop index %I', i); end if;
+  end loop;
+end $$;
+create index concurrently if not exists cars_l100b on cars (l100);
+create index concurrently if not exists cars_seen2 on cars (last_seen);
+create index concurrently if not exists cars_geo2 on cars (lat, lon) where lat is not null;
+drop index if exists cars_l100;
+drop index if exists cars_seen;
+drop index if exists cars_geo;
