@@ -416,7 +416,7 @@
     Autoplac: { url: function (p) { return "https://autoplac.pl/oferty/samochody-osobowe" + (p > 1 ? "?p=" + p : ""); }, max: 400 },
     Gratka: { url: function (p) { return "https://motogratka.pl/motoryzacja/osobowe" + (p > 1 ? "?page=" + p : ""); }, max: 400 },
     Sprzedajemy: { url: function (p) { return "https://sprzedajemy.pl/motoryzacja/samochody-osobowe" + (p > 1 ? "?offset=" + (p - 1) * 30 : ""); }, max: 300 },
-    AutoScout24: { url: function (p) { return "https://www.autoscout24.pl/lst?sort=age&desc=1&cy=PL" + (p > 1 ? "&page=" + p : ""); }, max: 20 },
+    // (AutoScout24 has no "cars in Poland" search: cy=PL returns 0 results plus filler cars from abroad, so it's only read per country below)
     // classifieds abroad (mostly private sellers): their own readers below; cc = country (landed cost, "Where the car is")
     "Marktplaats NL": { cc: "NL", lane: "marktplaats", page: function (p) { return hzPage("Marktplaats NL", p); }, max: 200 },
     "2dehands BE": { cc: "BE", lane: "2dehands", page: function (p) { return hzPage("2dehands BE", p); }, max: 200 },
@@ -487,6 +487,7 @@
   async function plan() {
     if (!st) st = (await window.DB.getSetting("autoCrawl").catch(function () { return null; })) || {};
     st.src = st.src || {}; st.pause = st.pause || {};
+    delete st.src.AutoScout24; if (st.pg) delete st.pg.AutoScout24;   // the old "AutoScout24 in Poland" source (removed: it only found cars abroad)
     var tabs = (await window.DB.getSetting("autoTabs").catch(function () { return null; })) || [];
     var cfg = (await window.DB.getSetting("autoCrawlCfg").catch(function () { return null; })) || {};
     var maxPrice = cfg.maxPrice || Math.max.apply(null, [100000].concat(tabs.map(function (t) { return (t.f && t.f.max) || 0; })));
@@ -509,7 +510,7 @@
     var abroadOn = Array.isArray(cfg.abroad) ? cfg.abroad : ["DE", "AT", "NL", "BE"];
     Object.keys(SITES).forEach(function (name) {
       if (SITES[name].cc && abroadOn.indexOf(SITES[name].cc) < 0) return;
-      var lane = SITES[name].lane || (name === "AutoScout24" ? "autoscout24" : name.toLowerCase());
+      var lane = SITES[name].lane || name.toLowerCase();
       steps.push({ s: name, lane: lane, run: function () { return sitePage(name, 1); } });
       steps.push({ s: name, lane: lane, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
     });
@@ -539,7 +540,7 @@
     var info = st.src[j.s] || (st.src[j.s] = { read: 0, added: 0 });
     try {
       var cars = await j.run(), added = await save(cars, !j.back);   // newest pages: first_seen ≈ when it was listed
-      info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error; errRun[j.lane] = 0;
+      info.read += cars.length; info.added += added; info.ok = nowIso(); delete info.error; errRun[j.lane] = 0; if (st.backoff) delete st.backoff[j.lane];
       if (j.back === "oto") { var p = st.oto; if (cars.length < 5 || p.page >= 500) { p.b++; p.page = 1; } else p.page++; }
       if (j.back === "olx") { var q = st.olx; if (cars.length < 5 || q.off >= 950) { q.b++; q.off = 0; } else q.off += 50; }
       if (/^ab:/.test(j.back || "")) { var ab = st.ab[j.back.slice(3)]; if (cars.length < 5 || ab.page >= 20) { ab.b++; ab.page = 1; } else ab.page++; }
@@ -563,6 +564,8 @@
     errRun[lane] = (errRun[lane] || 0) + 1;
     var pauseMin = isBlock ? 360 : errRun[lane] >= 5 ? 30 : 0;
     if (!pauseMin || lane === "links") return msg;
+    // a site that keeps failing (e.g. HTTP 503 for hours) is asked less and less often: 30 min, 1 h, 2 h ... up to 12 h
+    if (!isBlock) { st.backoff = st.backoff || {}; var n = st.backoff[lane] = (st.backoff[lane] || 0) + 1; pauseMin = Math.min(720, 30 * Math.pow(2, n - 1)); }
     var until = new Date(Date.now() + pauseMin * 60e3);
     st.pause[lane] = until.toISOString(); errRun[lane] = 0;
     return (isBlock ? "the site blocked us, paused until " : "keeps failing, paused until ") + until.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Warsaw" });
@@ -579,7 +582,7 @@
     var names = Object.keys(lanes);
     for (var i = 0; i < names.length; i++) {
       var l = names[i], q = detQ[l] || (detQ[l] = []); if (q.length >= 50) continue;
-      var srcs = ["Otomoto", "OLX", "Autoplac", "Gratka", "Sprzedajemy", "AutoScout24", "AutoScout24 DE", "AutoScout24 AT", "AutoScout24 NL", "AutoScout24 BE", "Marktplaats NL", "2dehands BE", "willhaben AT"].filter(function (n) { return laneOf(n) === l; }); if (!srcs.length) continue;
+      var srcs = ["Otomoto", "OLX", "Autoplac", "Gratka", "Sprzedajemy", "AutoScout24 DE", "AutoScout24 AT", "AutoScout24 NL", "AutoScout24 BE", "Marktplaats NL", "2dehands BE", "willhaben AT"].filter(function (n) { return laneOf(n) === l; }); if (!srcs.length) continue;
       var r = await sb.from("cars").select("*").in("src", srcs).is("descr", null).gte("last_seen", new Date(Date.now() - 2 * 864e5).toISOString()).order("first_seen", { ascending: false }).limit(100);
       (r.data || []).forEach(function (c) { if (detKeys[c.key] || q.length >= 150) return; detKeys[c.key] = 1; q.push(c); });
     }
