@@ -5,7 +5,7 @@
   var S={autoArchive:{url:"http://arch.test",k:"t"},autoCrawl:{src:{}},autoTabs:[{id:"t1",name:"Main",f:{showFlagged:true},created:"2026-01-01"}]};
   function q(t){var rows=t==="cars"||t==="cars_shared"?CARS.slice():[],single=false,p={
     select:function(){return P},eq:function(k,v){rows=rows.filter(function(r){return r[k]===undefined||r[k]===v});return P},maybeSingle:function(){single=true;return P},single:function(){single=true;return P},
-    then:function(a,b){return Promise.resolve(single?{data:rows[0]||null}:{data:rows,count:rows.length}).then(a,b)}};
+    then:function(a,b){var d=window.__dbDelay||0;return new Promise(function(ok){setTimeout(ok,d)}).then(function(){return single?{data:rows[0]||null}:{data:rows,count:rows.length}}).then(a,b)}};
     var P=new Proxy(p,{get:function(o,k){return k in o?o[k]:function(){return P}}});return P;}
   var pr;
   var sb={auth:{getUser:function(){return Promise.resolve({data:{user:{email:"test@example.com"}}})}},from:function(t){pr=q(t);return pr},rpc:function(n,a){var R={

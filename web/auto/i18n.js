@@ -2,6 +2,7 @@
 (function () {
   var D = {
     "Searching…": "Szukam…",
+    "Refreshing…": "Odświeżam…",
     "Loading cars…": "Wczytuję auta…",
     "Many cars match": "Pasuje wiele aut",
     "The car database is busy right now. Try Show more again in a minute.": "Baza aut jest teraz zajęta. Spróbuj „Pokaż więcej” za minutę.",

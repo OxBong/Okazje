@@ -515,3 +515,16 @@ revoke all on function car_flags_batch(int) from public, anon, authenticated;
 -- as if they were Polish. Remove them (and their archive copies); the same cars come back under "AutoScout24 <country>".
 delete from cars where src = 'AutoScout24';
 delete from car_sold where src = 'AutoScout24';
+
+-- 2026-12-11: speed. Model/word search (title ilike '%golf%') used to walk the newest-first index row by row (~2 s);
+-- a trigram index answers it directly. pg_trgm lives in the "extensions" schema on Supabase (plain install elsewhere).
+do $$ declare sch text; begin
+  if not exists (select 1 from pg_extension where extname = 'pg_trgm') then
+    if exists (select 1 from pg_namespace where nspname = 'extensions') then create extension pg_trgm with schema extensions; else create extension pg_trgm; end if;
+  end if;
+  select n.nspname into sch from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'pg_trgm';
+  execute format('create index if not exists cars_title_trgm on cars using gin (title %I.gin_trgm_ops)', sch);
+end $$;
+-- the crawler updates every row it sees again (last_seen): clean up old row versions sooner, so reads stay fast
+alter table cars set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
+analyze cars;

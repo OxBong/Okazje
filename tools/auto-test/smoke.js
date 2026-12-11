@@ -26,6 +26,11 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   await pg.locator("#fFlagged").uncheck(); await pg.waitForTimeout(900);
   ok("red-flagged hidden by default switch", (await pg.locator(".car").count()) === 3 && await pg.evaluate(() => window.__saved.autoTabs[0].f.showFlagged === false));
   await pg.locator("#fFlagged").check(); await pg.waitForTimeout(900);
+  // a filter you had a moment ago shows at once from memory, even while the database is slow (then refreshes quietly)
+  await pg.evaluate(() => { window.__dbDelay = 4000; }); await pg.locator("#fFlagged").uncheck(); await pg.waitForTimeout(600);
+  const fast1 = (await pg.locator(".car").count()) === 3; await pg.locator("#fFlagged").check(); await pg.waitForTimeout(600);
+  ok("recent filters show instantly from memory", fast1 && (await pg.locator(".car").count()) === 4 && /4 cars match/.test(await pg.locator("#count").textContent()));
+  await pg.evaluate(() => { window.__dbDelay = 0; }); await pg.waitForTimeout(4500);
   await pg.fill("#fKm", "200000"); await pg.waitForTimeout(700);
   ok("mileage shows 200.000", (await pg.evaluate(() => document.getElementById("fKm").getAttribute("value") || Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").get.call(document.getElementById("fKm")))) === "200.000"
     && await pg.evaluate(() => window.__saved.autoTabs[0].f.kmMax === 200000));
