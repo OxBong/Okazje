@@ -558,17 +558,7 @@ revoke all on function car_flags_batch(int) from public, anon, authenticated;
 delete from cars where src = 'AutoScout24';
 delete from car_sold where src = 'AutoScout24';
 
--- 2026-12-11: speed. Model/word search (title ilike '%golf%') used to walk the newest-first index row by row (~2 s);
--- a trigram index answers it directly. pg_trgm lives in the "extensions" schema on Supabase (plain install elsewhere).
-do $$ begin
-  if not exists (select 1 from pg_extension where extname = 'pg_trgm') then
-    if exists (select 1 from pg_namespace where nspname = 'extensions') then create extension pg_trgm with schema extensions; else create extension pg_trgm; end if;
-  end if;
-  -- a build that was cut off leaves an invalid index: drop it so the next line builds it again
-  if exists (select 1 from pg_index i join pg_class c on c.oid = i.indexrelid where c.relname = 'cars_title_trgm' and not i.indisvalid) then drop index cars_title_trgm; end if;
-end $$;
-set search_path = public, extensions;
-create index concurrently if not exists cars_title_trgm on cars using gin (title gin_trgm_ops);   -- concurrently: the crawler keeps writing meanwhile
-reset search_path;
+-- 2026-12-11: a trigram index on titles (faster word search) was tried and dropped: 43 MB, and the database is near the free 500 MB
+drop index if exists cars_title_trgm;
 -- the crawler updates every row it sees again (last_seen): clean up old row versions sooner, so reads stay fast
 alter table cars set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
