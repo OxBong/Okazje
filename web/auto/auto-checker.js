@@ -650,7 +650,8 @@
     if (asked) st.checkNowDone = { at: nowIso(), asked: asked };
     if (B.archiveStats) try { st.archive = B.archiveStats(); } catch (e) {}
     if (!st.countAt || Date.now() - new Date(st.countAt) > 5 * 60e3 || asked) {
-      var cnt = await sb.from("cars").select("key", { count: "exact", head: true }).gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
+      var cnt = await sb.from("cars").select("key", { count: "estimated", head: true })   // exact made the database read every row (30-50 s)
+       .gte("last_seen", new Date(Date.now() - 5 * 864e5).toISOString());
       if (cnt.count != null) { st.total = cnt.count; st.countAt = nowIso(); }
       if (Math.random() < 0.02) sb.rpc("cars_cleanup").then(function () {}, function () {});
     }

@@ -590,7 +590,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (scrollY > start) window.scrollTo({ top: start, behavior: "instant" });
   }
   document.querySelector(".filt").addEventListener("input", function () { keepFilters(); });
-  document.querySelector(".filt").addEventListener("input", function () { readForm(); clearTimeout(searchT); searchT = setTimeout(function () { search(true); }, 450); });
+  document.querySelector(".filt").addEventListener("input", function () { readForm(); clearTimeout(searchT); searchT = setTimeout(function () { search(true); }, 350); });
   $("sort").onchange = function () { search(true); };
 
   // ---- results from the car database ----
@@ -605,21 +605,26 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
   var SLOW = /statement timeout|canceling statement|timed out|57014/i;
-  // the match count runs on its own, so a slow count (busy database) never blocks the cars themselves
+  // the match count runs on its own, so a slow count never blocks the cars themselves. "estimated" = exact for small results,
+  // the planner's estimate for big ones (an exact count of 150k+ cars made the database scan every row: 30-50 s)
+  var cntCtl = null;
   function countCars(f, my) {
-    Q.apply(sb.from(CARS).select("key", { count: "exact", head: true }), f).then(function (r) {
+    if (cntCtl) cntCtl.abort(); cntCtl = window.AbortController ? new AbortController() : null;
+    var q = Q.apply(sb.from(CARS).select("key", { count: "estimated", head: true }), f); if (cntCtl && q.abortSignal) q = q.abortSignal(cntCtl.signal);
+    q.then(function (r) {
       if (my !== seq) return;
-      if (!r.error && r.count != null) return $("count").textContent = r.count.toLocaleString("pl-PL") + " cars match";
-      Q.apply(sb.from(CARS).select("key", { count: "planned", head: true }), f).then(function (p) {
-        if (my !== seq) return;
-        $("count").textContent = !p.error && p.count ? "about " + p.count.toLocaleString("pl-PL") + " cars match" : "Many cars match";
-      });
-    });
+      var t = !r.error && r.count != null ? (r.count >= 1000 ? "about " + (Math.round(r.count / 100) * 100).toLocaleString("pl-PL") : r.count.toLocaleString("pl-PL")) + " cars match" : "Many cars match";
+      $("count").textContent = t; var c = resCache[cacheKey()]; if (c) c.count = t;
+    }, function () {});
   }
+  // the first page of every search is kept for a few minutes: going back to a tab or filter shows it at once, then refreshes quietly
+  var resCache = {}, srchCtl = null;
+  function cacheKey() { return (cur && cur.id) + "|" + $("sort").value + "|" + JSON.stringify(cur ? cur.f : {}) + "|" + CARS; }
   var loading = false;
   function search(reset, tries) {
-    if (reset) { page = 0; cars = []; loading = true; }
-    var my = ++seq, so = $("sort").value;
+    var ck = cacheKey(), hit = reset && resCache[ck] && Date.now() - resCache[ck].at < 10 * 60e3 ? resCache[ck] : null;
+    if (reset) { page = 0; cars = hit ? hit.cars.filter(function (c) { return !hidden[c.key]; }) : []; loading = !hit; if (srchCtl) srchCtl.abort(); srchCtl = window.AbortController ? new AbortController() : null; }
+    var my = ++seq, so = $("sort").value, ctl = srchCtl;
     var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
     if (noMarket) f = Object.assign({}, f, { distKm: null, dealMax: null });
     var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed") + (noMarket ? "" : MARKET_COLS)), f);
@@ -627,11 +632,14 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     else if (so === "drop" && !oldDb) q = q.not("price_at", "is", null).order("price_at", { ascending: false });
     else if (so === "deal" && !noMarket) q = q.not("deal", "is", null).order("deal").order("first_seen", { ascending: false });
     else q = so === "price" ? q.order("price") : so === "year" ? q.order("year", { ascending: false, nullsFirst: false }) : so === "km" ? q.order("mileage", { nullsFirst: false }) : q.order("first_seen", { ascending: false });
-    if (reset) $("count").textContent = "Searching…";
+    if (reset && hit) { $("count").textContent = hit.count || "Refreshing…"; $("more").hidden = !hit.more; draw(); }
+    else if (reset) $("count").textContent = "Searching…";
     else { $("more").disabled = true; $("more").textContent = "Loading…"; }
-    q.range(page * PAGE, page * PAGE + PAGE - 1).then(function (r) {
+    q = q.range(page * PAGE, page * PAGE + PAGE - 1); if (ctl && q.abortSignal) q = q.abortSignal(ctl.signal);
+    q.then(function (r) {
       $("more").disabled = false; $("more").textContent = "Show more";
       if (my !== seq) return;
+      if (reset && !r.error) cars = [];
       if (!r.error || !SLOW.test(r.error.message || "") || (tries || 0) >= 2) loading = false;
       // busy database (e.g. the hourly market recalculation): try again by itself before showing an error
       if (r.error && SLOW.test(r.error.message || "") && (tries || 0) < 2) return setTimeout(function () { if (my === seq) search(reset, (tries || 0) + 1); }, 2000 + 2000 * (tries || 0));
@@ -645,8 +653,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       r.data = r.data.filter(function (c) { return !hidden[c.key]; });
       var seen = {}; cars.forEach(function (c) { seen[fp(c)] = c; });
       r.data.forEach(function (c) { var k = fp(c), o = seen[k]; if (!o) { seen[k] = c; cars.push(c); } else if (!o.image && c.image) { cars[cars.indexOf(o)] = c; seen[k] = c; } });
-      if (reset) countCars(f, my);
       $("more").hidden = r.data.length < PAGE;
+      if (reset) { resCache[ck] = { cars: cars.slice(), more: !$("more").hidden, count: hit && hit.count, at: Date.now() }; countCars(f, my); }
       loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
       // cars whose full listing (description, condition) wasn't read yet: ask the home server to read them first
       var want = r.data.map(function (c) { return c.key; }).slice(0, 40);   // the database keeps only those not read yet
