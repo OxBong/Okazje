@@ -641,9 +641,9 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (my !== seq) return;
       if (reset && !r.error) cars = [];
       if (!r.error || !SLOW.test(r.error.message || "") || (tries || 0) >= 2) loading = false;
-      // busy database (e.g. the hourly market recalculation): try again by itself before showing an error
+      // busy database (e.g. the market recalculation every 6 h): try again by itself before showing an error
       if (r.error && SLOW.test(r.error.message || "") && (tries || 0) < 2) return setTimeout(function () { if (my === seq) search(reset, (tries || 0) + 1); }, 2000 + 2000 * (tries || 0));
-      if (r.error && SLOW.test(r.error.message || "")) { if (!reset) { page--; return toast("The car database is busy right now. Try Show more again in a minute."); } $("grid").innerHTML = '<div class="empty">The car database is busy right now (it recalculates market prices every hour). Press Refresh in a minute.</div>'; $("count").textContent = ""; return; }
+      if (r.error && SLOW.test(r.error.message || "")) { if (!reset) { page--; return toast("The car database is busy right now. Try Show more again in a minute."); } $("grid").innerHTML = '<div class="empty">The car database is busy right now (it recalculates market prices every 6 hours). Press Refresh in a minute.</div>'; $("count").textContent = ""; return; }
       if (r.error && !reset && !/price_was|price_at|deal|fair|lat|lon|relist|fresh|l100/.test(r.error.message || "")) { page--; return toast("Couldn’t load more: " + r.error.message); }
       if (r.error && !oldDb && /price_was|price_at/.test(r.error.message || "")) { oldDb = true; return search(reset); }   // columns not added yet
       if (r.error && !noMarket && /deal|fair|lat|lon|relist|fresh/.test(r.error.message || "")) { noMarket = true; return search(reset); }   // market columns not added yet
@@ -879,7 +879,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (M && fair) h += '<div class="hl"><b class="' + (deal <= -5 ? "good" : deal >= 8 ? "bad" : "") + '">' + (deal <= -1 ? (-deal) + "% under the market" : deal >= 1 ? deal + "% over the market" : "At the market price") + '</b> · fair price ≈ ' + zl(fair) + '</div>' +
       '<span class="hint">From ' + M.n + ' similar cars (' + esc(I.seg || "") + (M.fuel !== "*" ? ", " + esc(FUEL[M.fuel] || M.fuel) : "") + (M.pw ? ", " + ["", "under 75", "75–104", "105–139", "140–189", "190–259", "260+"][M.pw] + " HP" : "") + ', ' + (I.year - 1) + '–' + (I.year + 1) + (M.n_sold ? ", " + M.n_sold + " of them already sold" : "") +
       '), adjusted for this car’s mileage (typical: ' + (+M.km || 0).toLocaleString("pl-PL") + ' km). Half of them ask ' + zl(M.p25) + '–' + zl(M.p75) + (Q.countryOf(c.src) ? ". Abroad: compared with the cost once registered in Poland" : "") + '.</span>';
-    else h += '<span class="hint">No market price for this model yet' + (I.seg ? " (" + esc(I.seg) + ")" : "") + ': it needs at least 6 similar cars. Updated every hour.</span>';
+    else h += '<span class="hint">No market price for this model yet' + (I.seg ? " (" + esc(I.seg) + ")" : "") + ': it needs at least 6 similar cars. Updated every 6 hours.</span>';
     var pts = I.prices || [], ar = c.arch;
     if (ar && ar.prices && ar.prices.length > pts.length) pts = ar.prices.map(function (p) { return [p.at, p.price]; });
     if (ar && ar.first_seen && (!days || daysAgo(new Date(ar.first_seen).toISOString()) > days)) days = daysAgo(new Date(ar.first_seen).toISOString());

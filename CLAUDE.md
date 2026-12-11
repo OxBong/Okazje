@@ -28,7 +28,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 | `server/mac-backup.sh` | Weekly copy of the archive to the Mac (launchd, Sundays 12:00) from `~/.okazje/archive-backup.db`, which `archive.snapshot()` makes every 3 days (`vacuum into`). |
 | `server/tunnel.mjs` | Cloudflare quick tunnel (cloudflared in `~/.okazje/bin`, no sudo) -> saves `{url,k}` to setting `autoArchive`; friends get it via RPC `car_archive()`. Page: `arcCar()` merges longer description/photos, full price history, "What the seller changed". |
 | `supabase/places.csv` | Polish towns with coordinates (GeoNames), loaded by the Database update workflow; rebuild with `tools/places/make_places.py`. |
-| `.github/workflows/market.yml` | Hourly `car_market_refresh()`: archives cars unseen 10+ days, recomputes market medians and every car's `fair`/`deal`. |
+| `.github/workflows/market.yml` | Every 6 h `car_market_refresh()`: archives cars unseen 10+ days, recomputes market medians and every car's `fair`/`deal`. |
 
 ## Market memory (auto.sql bottom section)
 - Triggers on `cars`: `seg` (make+model from title, `car_seg`), `lat/lon/geo_q` (town -> `car_places`, else region middle, abroad = country middle), price history -> `car_prices`, delete -> snapshot in `car_sold` (`removed` if checked/seen within a day, else `expired`), a returning key is restored from `car_sold`, relisted cars get `relist` (VIN or model+year+fuel+km±1%+town).

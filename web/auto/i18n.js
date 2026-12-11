@@ -6,7 +6,7 @@
     "Loading cars…": "Wczytuję auta…",
     "Many cars match": "Pasuje wiele aut",
     "The car database is busy right now. Try Show more again in a minute.": "Baza aut jest teraz zajęta. Spróbuj „Pokaż więcej” za minutę.",
-    "The car database is busy right now (it recalculates market prices every hour). Press Refresh in a minute.": "Baza aut jest teraz zajęta (co godzinę przelicza ceny rynkowe). Naciśnij Odśwież za minutę.",
+    "The car database is busy right now (it recalculates market prices every 6 hours). Press Refresh in a minute.": "Baza aut jest teraz zajęta (co 6 godzin przelicza ceny rynkowe). Naciśnij Odśwież za minutę.",
     "Abroad (import to Poland)": "Za granicą (import do Polski)", "Account": "Konto", "Add": "Dodaj", "Any": "Dowolna", "Any time": "Kiedykolwiek", "Any model": "Dowolny model",
     "Also read cars abroad (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blocks robots, so it isn't used)": "Czytaj też auta z zagranicy (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blokuje roboty, więc go nie używamy)",
     "App": "Aplikacja", "Austria": "Austria", "Automatic": "Automat", "Automatic verdicts (for tabs with “Claude checks new matches” on)": "Automatyczne oceny (dla kart z włączonym „Claude sprawdza nowe auta”)",
@@ -22,7 +22,7 @@
     "Market price": "Cena rynkowa", "At the market price": "W cenie rynkowej", "♻ Listed before": "♻ Było już wystawione", "Vs market": "Względem rynku", "Distance": "Odległość",
     "Couldn\u2019t find that town. Try the main town near you.": "Nie znalazłem tej miejscowości. Wpisz najbliższe większe miasto.", "Couldn\u2019t check the town right now.": "Nie udało się teraz sprawdzić miejscowości.",
     "The market memory needs a database update (it runs by itself after an update).": "Pamięć rynku potrzebuje aktualizacji bazy (zrobi się sama po aktualizacji).",
-    "No market price for this model yet: it needs at least 6 similar cars. Updated every hour.": "Brak jeszcze ceny rynkowej dla tego modelu: potrzeba co najmniej 6 podobnych aut. Aktualizacja co godzinę.",
+    "No market price for this model yet: it needs at least 6 similar cars. Updated every 6 hours.": "Brak jeszcze ceny rynkowej dla tego modelu: potrzeba co najmniej 6 podobnych aut. Aktualizacja co 6 godzin.",
     "No market price for this model yet, so the usual 5–10% haggling room.": "Brak ceny rynkowej dla tego modelu, więc zwykłe 5–10% na negocjacje.", "The seller already cut the price once: open to offers.": "Sprzedający już raz obniżył cenę: jest otwarty na oferty.",
     "Car database": "Baza aut", "Cheapest": "Najtańsze", "Check for updates": "Sprawdź aktualizacje", "Check now": "Sprawdź teraz", "Claude checks new matches": "Claude sprawdza nowe auta",
     "Claude runs on your home server with your Claude account.": "Claude działa na Twoim serwerze domowym z Twoim kontem Claude.", "Claude verdicts": "Oceny Claude", "Clear all": "Wyczyść wszystko",
@@ -126,7 +126,7 @@
     [/^Distance from (.+) \(change it in Settings\)\. With a distance set, cars whose site gives no town are hidden\.$/, "Odległość od: $1 (zmienisz w Ustawieniach). Z ustawioną odległością auta bez podanej miejscowości są ukryte."],
     [/^From (\d+) similar cars \((.+)\), adjusted for this car’s mileage \(typical: (.+) km\)\. Half of them ask (.+)–(.+?)(\. Abroad: compared with the cost once registered in Poland)?\.$/, function (m, n, d, km, a, b, ab) {
       return "Na podstawie " + n + " podobnych aut (" + d.replace(/, (\d+) of them already sold/, ", w tym $1 już sprzedanych").replace(/Petrol \+ LPG|Petrol|Hybrid|Electric|Other fuel/, function (x) { return D[x] || x; }).replace(/, (under )?([\d–+]+) HP/, function (m, u, r) { return ", " + (u ? "poniżej " : "") + r + " KM"; }) + "), z poprawką na przebieg (typowy: " + km + " km). Połowa z nich kosztuje " + a + "–" + b + (ab ? ". Za granicą: porównanie z kosztem po rejestracji w Polsce" : "") + "."; }],
-    [/^No market price for this model yet \((.+)\): it needs at least 6 similar cars\. Updated every hour\.$/, "Brak jeszcze ceny rynkowej dla tego modelu ($1): potrzeba co najmniej 6 podobnych aut. Aktualizacja co godzinę."],
+    [/^No market price for this model yet \((.+)\): it needs at least 6 similar cars\. Updated every 6 hours\.$/, "Brak jeszcze ceny rynkowej dla tego modelu ($1): potrzeba co najmniej 6 podobnych aut. Aktualizacja co 6 godzin."],
     [/^(no change|(\d+) changes?, first (.+)) · listed (\?|\d+ days?)( or longer \(it was already listed when the server first saw it\))?$/, function (m, ch, n, f, d, l) {
       return (n ? "zmian: " + n + ", pierwsza cena " + f : "bez zmian") + " · wystawione " + d.replace(/days?/, "dni") + (l ? " lub dłużej (było już wystawione, gdy serwer je pierwszy raz zobaczył)" : ""); }],
     [/^(\d+) sold in the last 6 months: half within (\d+) days \(most (\d+)–(\d+) days\)(\. Priced like this one \((under|around|over) the market\): about (\d+) days)?\.$/, function (m, n, d, a, b, x, band, bd) {
