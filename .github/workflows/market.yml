@@ -15,6 +15,6 @@ jobs:
         run: |
           if [ -z "$DB" ]; then echo "::warning::SUPABASE_DB_URL secret not set"; exit 0; fi
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-          psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "set statement_timeout = 0" -c "select car_market_refresh()"
+          psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "set statement_timeout = '15min'" -c "select car_market_refresh()"
           # fair price + deal score per car, 10 000 at a time until nothing changes
-          k=""; for i in $(seq 1 200); do k=$(echo "set statement_timeout = 0; select coalesce(car_deals_range(10000, nullif(:'k', '')), '')" | psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -v k="$k" | tail -1) || exit 1; [ -z "$k" ] && { echo "deal scores: $i slices"; break; }; done
+          k=""; for i in $(seq 1 200); do k=$(echo "set statement_timeout = '5min'; select coalesce(car_deals_range(10000, nullif(:'k', '')), '')" | psql "$DB" -v ON_ERROR_STOP=1 -q -t -A -v k="$k" | tail -1) || exit 1; [ -z "$k" ] && { echo "deal scores: $i slices"; break; }; done
