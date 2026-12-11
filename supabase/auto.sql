@@ -527,12 +527,17 @@ do $$ begin
     select user_id, key, price, coalesce(price_at, first_seen) from cars where price is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key and p.price = cars.price)
     on conflict do nothing;
 end $$;
-create or replace function car_geo_backfill() returns int language sql as $$
-  with u as (update cars c set lat = g.lat, lon = g.lon, geo_q = g.q from cars c2 cross join lateral car_geo(c2.city, c2.region, c2.src) g
-    where c.user_id = c2.user_id and c.key = c2.key and c.lat is null and (c.city is not null or c.region is not null or c.src ~ ' (DE|AT|NL|BE)$') and g.lat is not null returning 1)
+-- cars with no place yet, a slice at a time (the workflow calls it until 0). The old version ran car_geo() for every car on each update
+-- and timed out; a car whose town can't be found gets geo_q 0 so it isn't tried again (a new town/region on the listing re-places it).
+drop function if exists car_geo_backfill();
+create or replace function car_geo_backfill(lim int default 20000) returns int language sql as $$
+  with l as (select user_id, key, city, region, src from cars where lat is null and geo_q is null and (city is not null or region is not null or src ~ ' (DE|AT|NL|BE)$')
+      limit lim for update skip locked),
+    g as (select l.user_id, l.key, x.lat, x.lon, x.q from l cross join lateral car_geo(l.city, l.region, l.src) x),
+    u as (update cars c set lat = g.lat, lon = g.lon, geo_q = coalesce(g.q, 0) from g where c.user_id = g.user_id and c.key = g.key returning 1)
   select count(*)::int from u;
 $$;
-revoke all on function car_geo_backfill() from public, anon, authenticated;
+revoke all on function car_geo_backfill(int) from public, anon, authenticated;
 -- the shared view again, so it carries the new columns
 drop view if exists cars_shared;
 create view cars_shared as select * from cars where user_id = (select owner from car_feed limit 1);
