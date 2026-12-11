@@ -510,3 +510,8 @@ begin
   select count(*) into cnt from u; return cnt;
 end $$;
 revoke all on function car_flags_batch(int) from public, anon, authenticated;
+
+-- 2026-12-11: the old "AutoScout24" (in Poland) source is gone: AutoScout24 has no Poland search and it saved filler cars from abroad
+-- as if they were Polish. Remove them (and their archive copies); the same cars come back under "AutoScout24 <country>".
+delete from cars where src = 'AutoScout24';
+delete from car_sold where src = 'AutoScout24';
