@@ -425,6 +425,39 @@ begin
   return cnt;
 end $$;
 revoke all on function car_deals_batch(int) from public, anon, authenticated;
+-- the same, one slice of cars at a time in key order (returns the slice's last key, null when all done): each call only looks at
+-- its own slice, so a full pass is ~25 quick calls. car_deals_batch looked at every car on every call (6+ min each, 30-min update ran out).
+create or replace function car_deals_range(lim int, after text) returns text language plpgsql security definer set search_path = public as $$
+declare o uuid := (select owner from car_feed limit 1); last text; cnt int;
+begin
+  if o is null then return null; end if;
+  select max(key) into last from (select key from cars where user_id = o and key > coalesce(after, '') order by key limit lim) s;
+  if last is null then return null; end if;
+  with f as (   -- the best market row (own fuel with 8+ cars, else any fuel with 6+), adjusted for the car's mileage
+    select c.key, m.n, case when m.seg is not null then round(exp(ln(m.med_price) + greatest(-0.35, least(0.35, coalesce(m.slope, -0.000003) * (coalesce(c.mileage, m.med_km) - m.med_km)))))::int end fair,
+      case when c.src ~ ' (DE|AT|NL|BE)$' then   -- abroad: compare what it costs registered here (excise + transport + fees)
+        c.price * (1 + case when c.fuel = 'electric' then 0 when c.fuel = 'hybrid' then (case when c.engine_cc > 2000 then 0.093 else 0.0155 end)
+                            else (case when c.engine_cc > 2000 then 0.186 else 0.031 end) end)
+          + case substring(c.src from '[A-Z]{2}$') when 'DE' then 2000 when 'AT' then 2800 when 'NL' then 3000 else 3200 end + 950
+      else c.price end cost, c.fair old_fair, c.deal old_deal, c.deal_n old_n
+    from cars c left join lateral (
+      select * from car_market m where m.user_id = o and m.seg = c.seg and m.year = c.year and (
+        m.fuel = coalesce(c.fuel, '') and m.pw > 0 and m.pw = car_pw(c.power_hp) and m.n >= 8 or m.fuel = coalesce(c.fuel, '') and m.pw = 0 and m.n >= 8 or m.fuel = '*' and m.pw = 0 and m.n >= 6)
+      order by (m.pw = 0), (m.fuel = '*') limit 1) m on c.seg is not null and c.price > 0 and coalesce(c.cond, 'used') = 'used'
+    where c.user_id = o and c.key > coalesce(after, '') and c.key <= last
+  ), f2 as (   -- a price under 30% or over 4x the market is a typo, a parts car or a lease: no score
+    select key, n, fair, case when fair > 0 and cost between fair * 0.3 and fair * 4 then greatest(-99, least(999, round((cost - fair) * 100.0 / fair)))::smallint end deal, old_fair, old_deal, old_n from f
+  ), d as (
+    select key, fair, deal, case when fair is null then null else n end n from f2
+    where old_fair is distinct from fair or old_deal is distinct from deal or old_n is distinct from (case when fair is null then null else n end)
+  ), l as (
+    select c.key from cars c join d on d.key = c.key where c.user_id = o for update of c skip locked
+  ), u as (
+    update cars c set fair = d.fair, deal = d.deal, deal_n = d.n from d join l on l.key = d.key where c.user_id = o and c.key = d.key returning 1
+  ) select count(*) into cnt from u;
+  return last;
+end $$;
+revoke all on function car_deals_range(int, text) from public, anon, authenticated;
 
 -- everything the car page shows about the market and this car's history (owner and shared accounts)
 create or replace function car_market_info(k text) returns json language plpgsql stable security definer set search_path = public as $$
