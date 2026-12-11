@@ -19,7 +19,10 @@ jobs:
         run: |
           if [ -z "$DB" ]; then echo "::warning::SUPABASE_DB_URL secret not set, run supabase/auto.sql by hand in the Supabase SQL Editor"; exit 0; fi
           command -v psql >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
-          psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/auto.sql
+          # short lock waits: a schema change waiting behind a long query makes every page read queue behind it (the app froze);
+          # give up after 5 s and try again (auto.sql is safe to run again), also after a deadlock with the crawler
+          ok=0; for i in $(seq 1 8); do if PGOPTIONS="-c lock_timeout=5s" psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/auto.sql 2>&1 | grep -v NOTICE; [ "${PIPESTATUS[0]}" = 0 ]; then ok=1; break; fi; echo "try $i failed, again in 30 s"; sleep 30; done
+          [ "$ok" = 1 ] || { echo "::error::auto.sql failed 8 times"; exit 1; }
           # towns with coordinates (distance filter), then fill in where every car is
           psql "$DB" -v ON_ERROR_STOP=1 -q -c "truncate car_places" -c "\\copy car_places from 'supabase/places.csv' csv header"
           psql "$DB" -v ON_ERROR_STOP=1 -q -t -c "select 'cars placed: ' || car_geo_backfill()"

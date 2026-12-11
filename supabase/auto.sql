@@ -482,14 +482,18 @@ create or replace function car_place(town text) returns json language sql stable
 $$;
 grant execute on function car_place(text) to authenticated;
 
--- first run: model names for every car, and the price history we already know (previous price + current)
-update cars set seg = car_seg(title, make, model) where seg is null;
-insert into car_prices (user_id, key, price, at)
-  select user_id, key, price_was, first_seen from cars where price_was is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key)
-  on conflict do nothing;
-insert into car_prices (user_id, key, price, at)
-  select user_id, key, price, coalesce(price_at, first_seen) from cars where price is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key and p.price = cars.price)
-  on conflict do nothing;
+-- first run only (an empty price history): model names for every car, and the price history we already know (previous price + current).
+-- These read every car, so they ran on every update and took the whole 30 min (and deadlocked with the crawler); new cars get both from the triggers.
+do $$ begin
+  if exists (select 1 from car_prices limit 1) then return; end if;
+  update cars set seg = car_seg(title, make, model) where seg is null;
+  insert into car_prices (user_id, key, price, at)
+    select user_id, key, price_was, first_seen from cars where price_was is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key)
+    on conflict do nothing;
+  insert into car_prices (user_id, key, price, at)
+    select user_id, key, price, coalesce(price_at, first_seen) from cars where price is not null and not exists (select 1 from car_prices p where p.user_id = cars.user_id and p.key = cars.key and p.price = cars.price)
+    on conflict do nothing;
+end $$;
 create or replace function car_geo_backfill() returns int language sql as $$
   with u as (update cars c set lat = g.lat, lon = g.lon, geo_q = g.q from cars c2 cross join lateral car_geo(c2.city, c2.region, c2.src) g
     where c.user_id = c2.user_id and c.key = c2.key and c.lat is null and (c.city is not null or c.region is not null or c.src ~ ' (DE|AT|NL|BE)$') and g.lat is not null returning 1)
@@ -518,13 +522,15 @@ delete from car_sold where src = 'AutoScout24';
 
 -- 2026-12-11: speed. Model/word search (title ilike '%golf%') used to walk the newest-first index row by row (~2 s);
 -- a trigram index answers it directly. pg_trgm lives in the "extensions" schema on Supabase (plain install elsewhere).
-do $$ declare sch text; begin
+do $$ begin
   if not exists (select 1 from pg_extension where extname = 'pg_trgm') then
     if exists (select 1 from pg_namespace where nspname = 'extensions') then create extension pg_trgm with schema extensions; else create extension pg_trgm; end if;
   end if;
-  select n.nspname into sch from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'pg_trgm';
-  execute format('create index if not exists cars_title_trgm on cars using gin (title %I.gin_trgm_ops)', sch);
+  -- a build that was cut off leaves an invalid index: drop it so the next line builds it again
+  if exists (select 1 from pg_index i join pg_class c on c.oid = i.indexrelid where c.relname = 'cars_title_trgm' and not i.indisvalid) then drop index cars_title_trgm; end if;
 end $$;
+set search_path = public, extensions;
+create index concurrently if not exists cars_title_trgm on cars using gin (title gin_trgm_ops);   -- concurrently: the crawler keeps writing meanwhile
+reset search_path;
 -- the crawler updates every row it sees again (last_seen): clean up old row versions sooner, so reads stay fast
 alter table cars set (autovacuum_vacuum_scale_factor = 0.02, autovacuum_analyze_scale_factor = 0.02);
-analyze cars;
