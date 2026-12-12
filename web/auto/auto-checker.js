@@ -743,7 +743,8 @@
   }
 
   // ---- Home server: every site crawls in its own lane at the same time, one page per ~20-28 s per site ----
-  var LANE_GAP = 20000, lanes = {}, planCache = null, planAt = 0;
+  var LANE_GAP = 60000,   // 2026-12-12: was 20 s; the free database ran out of disk speed (logins timed out), so 3x fewer writes until it recovers
+      lanes = {}, planCache = null, planAt = 0;
   async function currentPlan() {
     if (!planCache || Date.now() - planAt > 5 * 60e3) { planCache = await plan(); planAt = Date.now(); }
     fillDetails(planCache.tabs).catch(function (e) { B.log("CheckerAuto details queue: " + (e.message || e)); });
