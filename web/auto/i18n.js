@@ -155,7 +155,7 @@
     [/^Removed from this list: the listing says it’s (.+)$/, "Usunięto z listy: ogłoszenie mówi, że auto jest $1"], [/^This car was removed from (.+) \(probably sold\)$/, "To auto zniknęło z $1 (pewnie sprzedane)"]
   ];
   var lang = "en";
-  try { lang = localStorage.autoLang || "en"; } catch (e) {}
+  try { lang = localStorage.autoLang || sessionStorage.autoLang || "en"; } catch (e) {}
   function tr(t) {
     var k = t.trim(); if (!k) return t;
     if (D[k]) return t.replace(k, D[k]);
@@ -187,15 +187,28 @@
       roots.filter(function (r, i) { return r && roots.indexOf(r) === i && !roots.some(function (o, j) { return j !== i && o && o !== r && o.contains && o.contains(r); }); }).forEach(function (r) { walk(r, true); });
       if (opt) walk(document.createElement("div"));
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
-    if (!localStorage.autoLang) {   // first start: choose the language
+    var asked = null; try { asked = localStorage.autoLang || sessionStorage.autoLang; } catch (e) {}
+    if (!asked) {   // first start: choose the language (no reload: in-app browsers may not keep storage across one)
       var d = document.createElement("div");
       d.className = "langpick";
-      d.innerHTML = '<div><b>Language / Język</b><button data-l="pl">🇵🇱 Polski</button><button data-l="en">🇬🇧 English</button></div>';
-      d.onclick = function (e) { var l = e.target.dataset && e.target.dataset.l; if (l) set(l); };
+      d.innerHTML = '<div><b>Language / Język</b><button type="button" data-l="pl">🇵🇱 Polski</button><button type="button" data-l="en">🇬🇧 English</button></div>';
+      d.onclick = function (e) {
+        var b = e.target && e.target.closest ? e.target.closest("button") : null, l = b && b.getAttribute("data-l"); if (!l) return;
+        d.remove(); save(l);
+        if (l !== lang) { if (lang === "en") { lang = l; document.documentElement.lang = l; walk(document.body); } else location.reload(); }
+      };
       document.body.appendChild(d);
     }
   }
-  function set(l) { try { localStorage.autoLang = l; } catch (e) {} if (window.DB && DB.setSetting) DB.setSetting("autoLang", l).catch(function () {}).then(function () { location.reload(); }); else location.reload(); }
+  function save(l) {
+    try { localStorage.autoLang = l; } catch (e) {} try { sessionStorage.autoLang = l; } catch (e) {}
+    return window.DB && DB.uid && DB.setSetting ? DB.setSetting("autoLang", l).catch(function () {}) : Promise.resolve();
+  }
+  // Settings > Language: save, then reload once (never when it's already the language shown, so it can't loop)
+  function set(l) {
+    var p = save(l); if (l === lang) return;
+    Promise.race([p, new Promise(function (r) { setTimeout(r, 3000); })]).then(function () { location.reload(); });
+  }
   window.AutoLang = { get: function () { return lang; }, set: set, t: function (s) { return lang === "pl" ? tr(s) : s; } };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start();
 })();
