@@ -88,6 +88,12 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   await pg.fill("#hTown", "Gdańsk"); await pg.locator("#hSave").click(); await pg.waitForTimeout(400);
   ok("home town saved", await pg.evaluate(() => window.__saved.autoHome && window.__saved.autoHome.name === "Gdańsk"));
   await pg.screenshot({ path: "/tmp/auto-pl.png" });
+  // a slow search: cards the new condition filter rules out go at once (they used to stay until the database answered)
+  await pg.reload(); await pg.waitForTimeout(1500);
+  await pg.evaluate(() => { window.__dbDelay = 3000; }); await pg.locator("#fCond label:has(input[value=new])").click(); await pg.waitForTimeout(800);
+  ok("condition filter hides old cards at once", (await pg.locator(".car").count()) === 0);
+  await pg.waitForTimeout(3000); await pg.evaluate(() => { window.__dbDelay = 0; });
+  await pg.locator("#fCond label:has(input[value=new])").click(); await pg.locator("#fCond label:has(input[value=new])").click(); await pg.waitForTimeout(1200);
   arcRows = [{ key: "arc1", src: "OLX", title: "ARCHIVE MAZDA 3", price: 21000, year: 2016, mileage: 120000, first_seen: new Date().toISOString() }];
   await pg.reload(); await pg.waitForTimeout(1500);
   ok("search answered by the home server archive", (await pg.locator(".car").count()) === 1 && /ARCHIVE MAZDA/.test(await pg.locator(".car").first().innerText())
