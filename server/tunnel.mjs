@@ -26,13 +26,22 @@ export function startTunnel(port, onUrl, log) {
     try {
       const bin = await ensureBin(log);
       const p = spawn(bin, ["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:" + port], { stdio: ["ignore", "pipe", "pipe"] });
-      let got = false;
+      let got = false, miss = 0, url = null;
       const read = (b) => {
         const m = String(b).match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+        if (m) url = m[0];
         if (m && !got) { got = true; wait = 10e3; log("tunnel: " + m[0]); Promise.resolve(onUrl(m[0])).catch((e) => log("tunnel save: " + e.message)); }
       };
       p.stdout.on("data", read); p.stderr.on("data", read);
-      p.on("exit", (c) => { log("tunnel stopped (" + c + "), restarting"); setTimeout(run, wait); wait = Math.min(wait * 2, 30 * 60e3); });
+      // a quick tunnel can go dead while cloudflared keeps running (Cloudflare answers 530): check it from outside every 5 min, restart after 2 misses
+      const chk = setInterval(async () => {
+        if (!url) return;
+        let bad = false;
+        try { const r = await fetch(url + "/stats", { signal: AbortSignal.timeout(20e3) }); bad = r.status >= 500; } catch (e) { bad = true; }
+        miss = bad ? miss + 1 : 0;
+        if (miss >= 2) { log("tunnel: not reachable from outside, restarting it"); clearInterval(chk); p.kill(); }
+      }, 5 * 60e3);
+      p.on("exit", (c) => { clearInterval(chk); log("tunnel stopped (" + c + "), restarting"); setTimeout(run, wait); wait = Math.min(wait * 2, 30 * 60e3); });
     } catch (e) { log("tunnel: " + e.message); setTimeout(run, wait); wait = Math.min(wait * 2, 30 * 60e3); }
   };
   run();
