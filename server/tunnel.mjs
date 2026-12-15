@@ -26,15 +26,39 @@ const WAITF = path.join(os.homedir(), ".okazje", "tunnel-wait.json");
 const readWait = () => { try { return JSON.parse(fs.readFileSync(WAITF, "utf8")); } catch (e) { return { until: 0, wait: 0 }; } };
 const saveWait = (o) => { try { fs.writeFileSync(WAITF, JSON.stringify(o)); } catch (e) {} };
 
-export function startTunnel(port, onUrl, log) {
-  let wait = 60e3;
+// Preferred: Tailscale Funnel (fixed https://<machine>.<tailnet>.ts.net address, no rate limits, survives restarts).
+// One-time setup by the owner: sudo tailscale funnel --bg 8790. Found here from `tailscale funnel status --json`.
+async function funnelUrl(port, log) {
+  try {
+    const { execFileSync } = await import("node:child_process");
+    const st = JSON.parse(execFileSync("tailscale", ["funnel", "status", "--json"], { timeout: 10e3 }).toString() || "{}");
+    const host = Object.keys(st.AllowFunnel || {}).find((h) => st.AllowFunnel[h]); if (!host) return null;
+    const web = (st.Web || {})[host], h = web && web.Handlers && web.Handlers["/"];
+    if (!h || !String(h.Proxy || "").includes(":" + port)) return null;
+    const url = "https://" + host.replace(/:443$/, "");
+    const r = await fetch(url + "/stats", { signal: AbortSignal.timeout(15e3) });   // 403 = reachable (no key)
+    return r.status < 500 ? url : null;
+  } catch (e) { return null; }
+}
+
+export async function startTunnel(port, onUrl, log) {
+  const fu = await funnelUrl(port, log);
+  if (fu) { log("tunnel: using Tailscale Funnel " + fu); return Promise.resolve(onUrl(fu)).catch((e) => log("tunnel save: " + e.message)); }
+  // set up later (no restart needed): checked every 10 min, then cloudflared stops
+  let wait = 60e3, funnel = false, cur = null;
+  const fchk = setInterval(async () => {
+    const u = await funnelUrl(port, log); if (!u) return;
+    funnel = true; clearInterval(fchk); log("tunnel: switching to Tailscale Funnel " + u);
+    Promise.resolve(onUrl(u)).catch((e) => log("tunnel save: " + e.message)); if (cur) cur.kill();
+  }, 10 * 60e3);
   const later = (ms, why) => { log("tunnel: trying again in " + Math.round(ms / 60e3) + " min" + (why ? " (" + why + ")" : "")); setTimeout(run, ms); };
   const run = async () => {
+    if (funnel) return;
     const w = readWait();
     if (w.until > Date.now() + 5e3) return later(w.until - Date.now(), "Cloudflare limit");
     try {
       const bin = await ensureBin(log);
-      const p = spawn(bin, ["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:" + port], { stdio: ["ignore", "pipe", "pipe"] });
+      const p = spawn(bin, ["tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:" + port], { stdio: ["ignore", "pipe", "pipe"] }); cur = p;
       let got = false, miss = 0, url = null, last = "", limited = false;
       const read = (b) => {
         String(b).split("\n").forEach((l) => { if (/ERR|error|fail/i.test(l)) last = l.replace(/https:\/\/[^\s]+/g, "<link>").slice(0, 160); if (/429|Too Many Requests/i.test(l)) limited = true; });
@@ -52,7 +76,8 @@ export function startTunnel(port, onUrl, log) {
         if (miss >= 2) { log("tunnel: not reachable from outside, restarting it"); clearInterval(chk); p.kill(); }
       }, 5 * 60e3);
       p.on("exit", (c) => {
-        clearInterval(chk);
+        clearInterval(chk); cur = null;
+        if (funnel) return;
         log("tunnel stopped (" + c + ")" + (last ? ": " + last : ""));
         if (limited) { const nw = Math.min(Math.max(20 * 60e3, (w.wait || 0) * 2), 3 * 3600e3); saveWait({ until: Date.now() + nw, wait: nw }); return later(nw, "Cloudflare limit"); }
         later(wait); wait = Math.min(wait * 2, 30 * 60e3);
