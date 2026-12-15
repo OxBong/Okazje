@@ -217,7 +217,7 @@ Reply with ONLY a JSON array, one object per product, no other text:
   try { const a = m && JSON.parse(m[0]); return Array.isArray(a) ? a : null; } catch { return null; }
 }
 
-// ---- CheckerAuto archive: everything kept forever on this PC's disk (archive.mjs), served to the app via a tunnel ----
+// ---- CheckerAuto archive: everything kept (90 days after a car is gone) on this PC's disk (archive.mjs), served to the app via a tunnel ----
 const archive = await openArchive(log).catch((e) => { log("archive off: " + e.message); return null; });
 const keyFile = path.join(data, "archive-key");
 if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, (await import("node:crypto")).randomBytes(18).toString("base64url"), { mode: 0o600 });
@@ -259,7 +259,7 @@ const window = {
 };
 const ctx = vm.createContext(Object.assign(window, { window, console, Promise, Date, Math, JSON, Blob, URL, fetch,
   setTimeout, setInterval, clearTimeout, clearInterval }));
-for (const f of ["config.js", "db.js", "checker.js", "auto/query.js", "auto/auto-checker.js"]) vm.runInContext(fs.readFileSync(path.join(web, f), "utf8"), ctx, { filename: f });
+for (const f of ["config.js", "db.js", "checker.js", "auto/query.js", "auto/privacy.js", "auto/auto-checker.js"]) vm.runInContext(fs.readFileSync(path.join(web, f), "utf8"), ctx, { filename: f });
 // checker.js starts itself (first run after 8 s, then every 15 min) once we're logged in
 await window.DB.login(OKAZJE_EMAIL, OKAZJE_PASSWORD);
 log("Okazje home server started" + (findClaude() ? " (Claude verdicts on)" : " (no Claude: hits without verdicts)"));
@@ -268,6 +268,8 @@ if (archive) {
   serveArchive(archive, archiveKey, 8790, log);
   startTunnel(8790, (url) => window.DB.setSetting("autoArchive", { url, k: archiveKey, at: new Date().toISOString() }), log);
   setTimeout(() => archive.snapshot(), 20 * 60e3); setInterval(() => archive.snapshot(), 6 * 3600e3);
+  setTimeout(() => archive.privacyClean().catch((e) => log("archive privacy clean-up: " + e.message)).finally(() => archive.purgeOld()), 5 * 60e3);
+  setInterval(() => archive.purgeOld(), 24 * 3600e3);
   archive.backfill(window.DB.sb, window.DB.uid).catch((e) => log("archive copy stopped: " + e.message + " (resumes on next start)"))
     .finally(() => archive.buildSearch().catch((e) => log("archive search table: " + e.message)));
 }

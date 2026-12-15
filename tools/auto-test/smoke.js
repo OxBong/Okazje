@@ -99,6 +99,17 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   await pg.reload(); await pg.waitForTimeout(1500);
   ok("search answered by the home server archive", (await pg.locator(".car").count()) === 1 && /ARCHIVE MAZDA/.test(await pg.locator(".car").first().innerText())
     && /777/.test(await pg.locator("#count").textContent()) && arcCalls.some((c) => c[0] === "gte" && c[1] === "last_seen"));
+  // car hunter: an order from the offer page becomes a search tab; Selected -> Polish client report
+  await pg.locator("#setBtn").click(); await pg.waitForTimeout(600);
+  ok("client orders listed", await pg.locator("#ordCard").isVisible() && /Ola/.test(await pg.locator("#ordList").innerText()));
+  await pg.locator('#ordList [data-o="tab"]').click(); await pg.waitForTimeout(900);
+  ok("order -> search tab", await pg.evaluate(() => { var t = (window.__saved.autoTabs || []).find((x) => /Klient: Ola/.test(x.name)); return !!t && t.f.max === 40000 && t.f.kmMax === 200000 && t.f.bodies[0] === "kombi" && t.f.fuels[0] === "diesel" && t.f.gearbox === "manual" && t.f.distKm === 100 && t.f.q === "skoda octavia"; }));
+  await pg.locator(".car [data-act=pick]").first().click(); await pg.waitForTimeout(400);
+  await pg.evaluate(() => { document.getElementById("setp").hidden = true; document.getElementById("selp").hidden = false; });
+  const [rep] = await Promise.all([pg.context().waitForEvent("page"), pg.locator("#selRep").click()]);
+  await rep.waitForTimeout(1500); const repTxt = await rep.locator("body").innerText();
+  ok("client report in Polish", /Wybrane auta dla/.test(repTxt) && /Negocjacje/.test(repTxt) && /otwarcie/.test(repTxt) && /poniżej rynku|powyżej rynku|w cenie rynkowej|brak danych/.test(repTxt));
+  await rep.close();
   // Garage (garage.html): 3D build on a car, fit check, saved build, repaint of the real photo
   await pg.evaluate(() => { localStorage.autoLang = "en"; }); await pg.reload(); await pg.waitForTimeout(1500);
   await pg.locator(".car h3").first().click({ button: "right" });
