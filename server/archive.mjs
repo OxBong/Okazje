@@ -1,5 +1,5 @@
 // CheckerAuto archive on the home server's own disk (SQLite, ~/.okazje/archive.db).
-// Keeps EVERYTHING forever, compactly: the latest full copy of every car (zlib), every changed version, every price change,
+// Keeps everything for 90 days after a car leaves the sites (prices forever), compactly: the latest full copy of every car (zlib), every changed version, every price change,
 // and when/why it disappeared. Supabase keeps what the app needs; the app reads full data from here through the tunnel (api()).
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +7,9 @@ import os from "node:os";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
 import http from "node:http";
+import { createRequire } from "node:module";
+const P = createRequire(import.meta.url)("../web/auto/privacy.js");   // no seller phone numbers, e-mails or contact rows
+const KEEP_DAYS = 90;   // a car that left the sites is kept this long (its price history stays: no personal data in it)
 
 const DIR = path.join(os.homedir(), ".okazje");
 const SKIP = { user_id: 1, last_seen: 1, fresh: 1, price_at: 1, price_was: 1, checked_at: 1, fair: 1, deal: 1, deal_n: 1 };   // not "content": no new version for these
@@ -108,6 +111,7 @@ export async function openArchive(log) {
     const old = o ? unpack(o.data) : {};
     const m = Object.assign({}, old);
     for (const k of Object.keys(r)) if (r[k] != null && k !== "user_id") m[k] = r[k];
+    P.car(m);
     const h = hashOf(m), price = m.price ?? null;
     if (!o) {
       q.ins.run(r.key, m.src || null, ms(m.first_seen) || now, now, price, h, pack(m));
@@ -199,6 +203,38 @@ export async function openArchive(log) {
       }
       A.setMeta("search_v1", new Date().toISOString());
       log("archive: search table ready (" + done + " cars)");
+    },
+    // one-time: take seller phone numbers, e-mails and contact rows out of every stored copy and version (in slices)
+    async privacyClean() {
+      if (A.meta("privacy_v1")) return;
+      let n = 0;
+      for (const [tbl, idc] of [["cars", "key"], ["versions", "rowid"]]) {
+        let after = A.meta("privacy_" + tbl) || (idc === "key" ? "" : 0);
+        const page = db.prepare("select " + idc + " id, data from " + tbl + " where " + idc + " > ? order by " + idc + " limit 1000");
+        const upd = db.prepare("update " + tbl + " set data = ? where " + idc + " = ?");
+        for (;;) {
+          const rows = page.all(after); if (!rows.length) break;
+          tx(() => rows.forEach((r) => { try { const d = unpack(r.data), before = JSON.stringify(d); P.car(d); if (JSON.stringify(d) !== before) { upd.run(pack(d), r.id); n++; } } catch (e) {} }));
+          after = rows[rows.length - 1].id; A.setMeta("privacy_" + tbl, after);
+          await new Promise((s) => setTimeout(s, 50));
+        }
+      }
+      A.setMeta("privacy_v1", new Date().toISOString());
+      log("archive: privacy clean-up done (" + n + " copies changed)");
+    },
+    // cars gone from the sites for KEEP_DAYS+ (or not seen for KEEP_DAYS+30) are deleted with their versions; prices stay for market stats
+    purgeOld() {
+      try {
+        const cut = Date.now() - KEEP_DAYS * 864e5, cut2 = cut - 30 * 864e5;
+        const gone = "select key from cars where (gone_at is not null and gone_at < ?) or last_seen < ?";
+        const r = tx(() => {
+          db.prepare("delete from versions where key in (" + gone + ")").run(cut, cut2);
+          db.prepare("delete from search where key in (" + gone + ")").run(cut, cut2);
+          return db.prepare("delete from cars where (gone_at is not null and gone_at < ?) or last_seen < ?").run(cut, cut2).changes;
+        });
+        if (r) log("archive: deleted " + r + " cars gone for " + KEEP_DAYS + "+ days");
+        return r;
+      } catch (e) { log("archive purge: " + e.message); return 0; }
     },
     searchReady: () => !!A.meta("search_v1"),
     // a tab's filters, recorded from AutoQuery.apply in the page (gte/lte/eq/in/is/not/or calls), as SQL on the search table

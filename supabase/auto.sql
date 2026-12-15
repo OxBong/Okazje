@@ -250,7 +250,7 @@ drop view if exists car_prices_shared; create view car_prices_shared as select *
 revoke all on car_sold_shared, car_prices_shared from anon, authenticated;
 grant select on car_sold_shared, car_prices_shared to authenticated;
 
--- ---- slim copy: the home server's archive (server/archive.mjs) keeps the full description/details/photos forever;
+-- ---- slim copy: the home server's archive (server/archive.mjs) keeps the full description/details/photos (90 days after a car is gone);
 -- Supabase keeps a short version so it stays under the free 500 MB (the app reads the full one from the server) ----
 create or replace function car_slim_specs(sp jsonb) returns jsonb language sql immutable as $$
   select case when sp is null or jsonb_typeof(sp) <> 'object' then sp else coalesce((select jsonb_object_agg(key, left(value, 60)) from (
@@ -268,6 +268,31 @@ begin
 end $$;
 revoke all on function car_slim_batch(int) from public, anon, authenticated;
 
+-- ---- privacy: no seller personal data is kept (GDPR; same rules as web/auto/privacy.js). Phone numbers and e-mails are cut
+-- out of descriptions, spec rows about the seller (name, phone, address, contact) are dropped ----
+create or replace function car_priv_text(d text) returns text language sql immutable as $$
+  select case when d is null then null else
+    regexp_replace(regexp_replace(regexp_replace(regexp_replace(d,
+      '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '[e-mail usunięty]', 'g'),
+      '(\+|\y00)[0-9]{2,3}[ ./-]?(\(?[0-9]{1,4}\)?[ ./-]?){2,5}[0-9]{2,4}(?![0-9])', '[tel. usunięty]', 'g'),
+      '(\y48[ .-]?)?\y[0-9]{3}[ .-]?[0-9]{3}[ .-]?[0-9]{3}(?![0-9.,a-z]| ?(km|zł|zl|pln|eur|€|cm|kg|kw))', '[tel. usunięty]', 'gi'),
+      '\(?\y[0-9]{2}\)?[ .-][0-9]{3}[ .-][0-9]{2}[ .-][0-9]{2}(?![0-9.,a-z])', '[tel. usunięty]', 'g') end $$;
+create or replace function car_priv_key(k text) returns boolean language sql immutable as $$
+  select k ~* 'sprzedaj|sprzedawc|seller|verk[aä]ufer|verkoper|vendeur|venditore|h[aä]ndler|dealer|kontakt|contact|telefon|phone|\ytel\y|e-?mail|whats ?app|adres|address|anschrift|stra(ss|ß)e|ulica|imi[eę]|nazwisk|\yname\y|osoba|ansprechpartner|firma|company|\ynip\y|regon' $$;
+create or replace function car_priv_specs(sp jsonb) returns jsonb language sql immutable as $$
+  select case when sp is null or jsonb_typeof(sp) <> 'object' then sp else coalesce((select jsonb_object_agg(key, case when jsonb_typeof(value) = 'string' then to_jsonb(car_priv_text(value #>> '{}')) else value end)
+    from jsonb_each(sp) where not car_priv_key(key)), '{}'::jsonb) end $$;
+-- one-time clean-up of rows saved before this (the Database update workflow calls it until it returns 0)
+create or replace function car_privacy_batch(lim int default 5000) returns int language plpgsql as $$
+declare cnt int;
+begin
+  with l as (select key, user_id from cars where (descr is not null and descr is distinct from car_priv_text(descr))
+    or (specs is not null and specs is distinct from car_priv_specs(specs)) limit lim for update skip locked),
+  u as (update cars c set descr = c.descr from l where c.user_id = l.user_id and c.key = l.key returning 1)   -- the before trigger cleans it
+  select count(*) into cnt from u; return cnt;
+end $$;
+revoke all on function car_privacy_batch(int) from public, anon, authenticated;
+
 -- ---- triggers on cars ----
 create or replace function cars_before() returns trigger language plpgsql as $$
 declare g record;
@@ -277,7 +302,7 @@ begin
     select * into g from car_geo(new.city, new.region, new.src); new.lat := g.lat; new.lon := g.lon; new.geo_q := g.q;
   end if;
   if tg_op = 'UPDATE' then new.fresh := coalesce(old.fresh, new.fresh); end if;   -- "found on a newest page" is decided once
-  new.descr := car_slim_descr(new.descr); new.specs := car_slim_specs(new.specs);
+  new.descr := car_slim_descr(car_priv_text(new.descr)); new.specs := car_slim_specs(car_priv_specs(new.specs));
   if new.flags = '[]'::jsonb then new.flags := null; end if;   -- no red flag = null (the page's "hide red-flagged" filter is flags is null)
   if jsonb_typeof(new.photos) = 'array' and jsonb_array_length(new.photos) > 8 then new.photos := (select jsonb_agg(v) from (select v from jsonb_array_elements(new.photos) with ordinality e(v, i) order by i limit 8) x); end if;
   return new;
@@ -366,6 +391,8 @@ begin
        d as (delete from cars c using l where c.user_id = o and c.key = l.key returning 1) select count(*) into n_exp from d;
   delete from car_prices p where p.user_id = o and p.at < now() - interval '400 days';
   delete from car_sold s where s.user_id = o and s.gone_at < now() - interval '400 days';
+  -- 90 days after a car left: keep its numbers for market stats, drop what points to the listing (VIN, link, photo)
+  update car_sold s set vin = null, url = null, image = null where s.user_id = o and s.gone_at < now() - interval '90 days' and (s.vin is not null or s.url is not null or s.image is not null);
   drop table if exists obs;
   create temp table obs on commit drop as
     select seg, coalesce(fuel, '') fuel, car_pw(power_hp) pw, year, mileage, price::float8 price, false sold from cars
@@ -575,3 +602,32 @@ create index concurrently if not exists cars_seen2 on cars (last_seen);
 drop index if exists cars_seen;
 create index concurrently if not exists cars_geo2 on cars (lat, lon) where lat is not null;
 drop index if exists cars_geo;
+
+-- ---- car hunter orders: the public offer page (web/hunter/) sends them through hunter_order(); only the feed owner reads them ----
+-- Holds the client's own contact data (given with consent for this order); deleted 180 days after the order.
+create table if not exists hunter_orders (
+  id bigint generated always as identity primary key, created timestamptz not null default now(),
+  name text not null, contact text not null, budget int, body text, makes text, year_from int, km_max int, fuel text, gearbox text,
+  place text, dist_km int, import boolean not null default false, must text, by_when text, notes text,
+  status text not null default 'new', notified boolean not null default false);
+alter table hunter_orders enable row level security;
+drop policy if exists feed_owner on hunter_orders;
+create policy feed_owner on hunter_orders for all to authenticated using (auth.uid() = (select owner from car_feed limit 1)) with check (auth.uid() = (select owner from car_feed limit 1));
+revoke all on hunter_orders from anon;
+grant select, update, delete on hunter_orders to authenticated;
+create or replace function hunter_order(o jsonb) returns json language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce((o->>'consent')::boolean, false) is not true then raise exception 'consent needed'; end if;
+  if length(trim(coalesce(o->>'name', ''))) < 2 or length(trim(coalesce(o->>'contact', ''))) < 5 then raise exception 'name and contact needed'; end if;
+  if (select count(*) from hunter_orders where created > now() - interval '1 hour') >= 30 then raise exception 'too many orders right now, try again later'; end if;
+  delete from hunter_orders where created < now() - interval '180 days';
+  insert into hunter_orders (name, contact, budget, body, makes, year_from, km_max, fuel, gearbox, place, dist_km, import, must, by_when, notes)
+  values (left(trim(o->>'name'), 80), left(trim(o->>'contact'), 120),
+    case when o->>'budget' ~ '^\d{3,8}$' then (o->>'budget')::int end, left(o->>'body', 80), left(o->>'makes', 200),
+    case when o->>'year_from' ~ '^\d{4}$' then (o->>'year_from')::int end, case when o->>'km_max' ~ '^\d{3,7}$' then (o->>'km_max')::int end,
+    left(o->>'fuel', 60), left(o->>'gearbox', 30), left(o->>'place', 80), case when o->>'dist_km' ~ '^\d{1,4}$' then (o->>'dist_km')::int end,
+    coalesce((o->>'import')::boolean, false), left(o->>'must', 500), left(o->>'by_when', 80), left(o->>'notes', 1000));
+  return json_build_object('ok', true);
+end $$;
+revoke all on function hunter_order(jsonb) from public;
+grant execute on function hunter_order(jsonb) to anon, authenticated;
