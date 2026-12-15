@@ -18,6 +18,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 | `web/auto/query.js` | Abroad = src "<site> <CC>" (`ABROAD_SITES`, SQL pattern `' (DE|AT|NL|BE)$'`). `AutoQuery`: `apply(qb, f)` turns a tab's filters into the Supabase query, `describe`, `landed` (import cost), `countryOf`, `REGIONS`. |
 | `web/auto/i18n.js` | Polish. Dictionary `D` (exact English text -> Polish) and regex list `R`. **Every new UI string needs an entry**; text is matched trimmed, per text node (MutationObserver translates live). |
 | `web/auto/models.js` | Makes/models list for the picker. |
+| `web/auto/garage.js` + `garage.html` | Garage (owner only while tested): `garage.html#<car key>`, opened by `garage(c)` in index.html (car page button, right-click). three.js low-poly body per type (`TYPES`: hatchback/kombi/sedan/suv sizes + side profile), paint/finish, tint, ride height, wheels from numbers (rim, J, ET, tyre) + `fitCheck`, repaint of the listing photo (flood fill, desktop `fetchImage` for CORS), builds in setting `autoGarage`. three.js bundle `web/vendor/three-garage.js` = `bash tools/three/build.sh` (names in `tools/three/entry.js`). Plan: phase 2 real wheels (affiliate feeds; OLX only link-outs), phase 3 spoilers/kits. |
 | `web/db.js` | Supabase login + `getSetting/setSetting` (shared with Okazje). |
 | `server/server.mjs` | Home server: runs auto-checker.js in a sandbox (fetch bridge, hidden Chromium fallback on 403), `carVerdict` via claude CLI, self-update every 10 min. |
 | `auto-desktop/` | Electron app: `main.js` (loads the website, windows, auto-update), `preload.js` (`window.checkerauto` API), `ai.js` (user's own AI keys). |
@@ -37,7 +38,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 - Page: `dealTag/distTag/relistTag` on cards, sort "deal", filters `distKm`+`near` / `dealMax` (query.js), car page `marketHist()` -> RPC `car_market_info` (fair, price chart, sold stats, offer helper), Settings "Where you are" (`autoHome`, RPC `car_place`), `car_memory_stats`.
 - Test SQL locally: Postgres 16 is in the container (`/usr/lib/postgresql/16/bin`), stub `auth.uid()`/roles, run main's auto.sql, seed, then the new one twice.
 
-Settings keys: autoServer (home server status: ver, started, search ready, last important log lines; read it with a tmp workflow instead of SSH), autoArchive (tunnel url + key, server sets it), autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
+Settings keys: autoGarage (saved Garage builds), autoServer (home server status: ver, started, search ready, last important log lines; read it with a tmp workflow instead of SSH), autoArchive (tunnel url + key, server sets it), autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
 
 ## Rules
 - Plain public fetches only. A site that blocks (403/captcha, e.g. mobile.de) is not added. No bot-protection evasion.

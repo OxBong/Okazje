@@ -3,6 +3,7 @@
 // Prints what it checks; screenshots go to /tmp/auto-*.png. Add a check here when you add a feature.
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path");
 const WEB = path.join(__dirname, "..", "..", "web"), FAKE = path.join(__dirname, "fakedb.js");
+const GARAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAL0lEQVR4nO3NIQEAMAgAsPMMGPpXICAVcJitwKKz3oV/sorFYrFYLBaLxWKxeGUALasBHaST/esAAAAASUVORK5CYII=";   // a plain red "car photo" for the Garage repaint check
 let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) bad++; };
 (async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1300, height: 900 } });
@@ -98,6 +99,23 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   await pg.reload(); await pg.waitForTimeout(1500);
   ok("search answered by the home server archive", (await pg.locator(".car").count()) === 1 && /ARCHIVE MAZDA/.test(await pg.locator(".car").first().innerText())
     && /777/.test(await pg.locator("#count").textContent()) && arcCalls.some((c) => c[0] === "gte" && c[1] === "last_seen"));
+  // Garage (garage.html): 3D build on a car, fit check, saved build, repaint of the real photo
+  await pg.evaluate(() => { localStorage.autoLang = "en"; }); await pg.reload(); await pg.waitForTimeout(1500);
+  await pg.locator(".car h3").first().click({ button: "right" });
+  ok("Garage in right-click menu (owner)", (await pg.locator("#cm button[data-m=garage]").count()) === 1); await pg.keyboard.press("Escape");
+  await ctx.route("http://x/auto/test-car.png", (r) => r.fulfill({ body: Buffer.from(GARAGE_PNG, "base64"), contentType: "image/png" }));
+  const gp = await ctx.newPage(); gp.on("pageerror", (e) => errs.push("garage: " + e.message));
+  await gp.addInitScript(() => { localStorage["autoGarage:otomoto:1"] = JSON.stringify({ key: "otomoto:1", title: "Skoda Octavia Kombi", price: 31000, year: 2015, src: "Otomoto", photos: ["http://x/auto/test-car.png"], specs: { Kolor: "Czerwony" } }); });
+  await gp.goto("http://x/auto/garage.html#otomoto%3A1"); await gp.waitForTimeout(2500);
+  ok("garage opens: kombi body, red from the listing", await gp.evaluate(() => window.__garage && __garage.S().body === "kombi" && __garage.S().paint === "#b0161b"));
+  ok("garage fit check", /Fits the arches/.test(await gp.evaluate(() => __garage.fit())));
+  await gp.fill("#gRim", "20"); await gp.dispatchEvent("#gRim", "input"); await gp.fill("#gET", "10"); await gp.dispatchEvent("#gET", "input"); await gp.waitForTimeout(300);
+  ok("garage warns on too big / sticking out", /bigger than stock/.test(await gp.evaluate(() => __garage.fit())) && /Sticks out/.test(await gp.evaluate(() => __garage.fit())));
+  await gp.locator("#gPhoto").click({ position: { x: 20, y: 20 } }); await gp.locator('#gSw button[data-c="#1f5fd1"]').click(); await gp.waitForTimeout(300);
+  ok("garage repaints the photo", /Repainted \d+% of the photo/.test(await gp.locator("#gPhMsg").textContent()) && await gp.evaluate(() => { var d = document.getElementById("gPhoto").getContext("2d").getImageData(5, 5, 1, 1).data; return d[2] > d[0]; }));
+  await gp.locator("#gSave").click(); await gp.waitForTimeout(300);
+  ok("garage build saved", await gp.evaluate(() => { var g = window.__saved && __saved.autoGarage; return g && g[0].key === "otomoto:1" && g[0].s.rim === 20; }));
+  await gp.screenshot({ path: "/tmp/auto-garage.png" }); await gp.close();
   ok("no page errors" + (errs.length ? ": " + errs.join(" | ") : ""), !errs.length);
   await b.close(); process.exit(bad ? 1 : 0);
 })();

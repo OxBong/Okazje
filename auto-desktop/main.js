@@ -22,8 +22,8 @@ function createWindow() {
   win.webContents.session.clearCache().catch(() => {}).then(() => win.loadURL(WEB_URL, { extraHeaders: "pragma: no-cache\ncache-control: no-cache\n" })).catch(() => {});
   // the "Selected cars" page and a car opened "in new window" open as their own app windows (same login); everything else goes to the browser
   const openHandler = ({ url }) => {
-    if (/#(selected|car=.+)$/.test(url) && (url.startsWith(WEB_URL) || url.startsWith("file:"))) return { action: "allow", overrideBrowserWindowOptions: {
-      width: 1240, height: 820, backgroundColor: "#05080d", title: /#selected$/.test(url) ? "CheckerAuto · Selected" : "CheckerAuto", autoHideMenuBar: true, icon: path.join(__dirname, "build", "icon.png"),
+    if ((/#(selected|car=.+)$/.test(url) || /\/garage\.html#.+$/.test(url)) && (url.startsWith(WEB_URL) || url.startsWith("file:"))) return { action: "allow", overrideBrowserWindowOptions: {
+      width: 1240, height: 820, backgroundColor: "#05080d", title: /#selected$/.test(url) ? "CheckerAuto · Selected" : /garage\.html/.test(url) ? "CheckerAuto · Garage" : "CheckerAuto", autoHideMenuBar: true, icon: path.join(__dirname, "build", "icon.png"),
       webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false } } };
     if (/^https?:/.test(url)) shell.openExternal(url);
     return { action: "deny" };
