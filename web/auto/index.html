@@ -73,7 +73,8 @@ textarea { resize: vertical; min-height: 64px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 @media (max-width: 700px) { .top { padding: 8px 12px; } .top-in { flex-wrap: wrap; } .topbtns { width: 100%; overflow-x: auto; scrollbar-width: none; } .topbtns::-webkit-scrollbar { display: none; } .topbtns .btn { flex: none; padding: 7px 10px; font-size: 13px; } #refreshTop { display: none; } }
 @media (max-width: 420px) { .grid { grid-template-columns: minmax(0,1fr); } }
-#grid { min-height: 100vh; align-content: start; }   /* fewer results never shrink the page, so the filters don't jump */
+#grid { min-height: 100vh; align-content: start; }
+#grid.stale .car { opacity: .45; pointer-events: none; transition: opacity .2s; }   /* old results while a new search runs */   /* fewer results never shrink the page, so the filters don't jump */
 .car { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); overflow: hidden; display: grid; align-content: start; min-width: 0; }
 .car.dim { opacity: .55; }
 .gal { position: relative; aspect-ratio: 4 / 3; background: var(--soft); display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
@@ -623,6 +624,10 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   var loading = false;
   function search(reset, tries) {
     var ck = cacheKey(), hit = reset && resCache[ck] && Date.now() - resCache[ck].at < 10 * 60e3 ? resCache[ck] : null;
+    if (reset && !hit) {   // until the new results arrive: drop cards the new filters rule out (condition, red flags) and dim the rest
+      cars.forEach(function (c) { if (!fits(c)) { var el = document.querySelector('.car[data-key="' + String(c.key).replace(/"/g, '\\"') + '"]'); if (el) el.remove(); } });
+      $("grid").classList.add("stale");
+    }
     if (reset) { page = 0; cars = hit ? hit.cars.filter(function (c) { return !hidden[c.key]; }) : []; loading = !hit; if (srchCtl) srchCtl.abort(); srchCtl = window.AbortController ? new AbortController() : null; }
     var my = ++seq, so = $("sort").value, ctl = srchCtl;
     var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
@@ -646,6 +651,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (r.stale) return;
       $("more").disabled = false; $("more").textContent = "Show more";
       if (my !== seq) return;
+      $("grid").classList.remove("stale");
       if (reset && !r.error) cars = [];
       if (!r.error || !SLOW.test(r.error.message || "") || (tries || 0) >= 2) loading = false;
       // busy database (e.g. the market recalculation every 6 h): try again by itself before showing an error
