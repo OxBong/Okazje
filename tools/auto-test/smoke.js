@@ -15,7 +15,9 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
     r.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".html") ? "text/html" : "text/javascript" });
   });
   // home server archive (server/archive.mjs) through the tunnel: a longer description and an edit history
-  await ctx.route("http://arch.test/**", (r) => r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ car: { descr: "FULL ARCHIVE DESCRIPTION " + "x".repeat(50) },
+  let arcRows = null, arcCalls = null;   // set = the archive answers searches (/search) instead of Supabase
+  await ctx.route("http://arch.test/**", (r) => /\/search/.test(r.request().url()) && arcRows ? (arcCalls = JSON.parse(new URL(r.request().url()).searchParams.get("q")).calls,
+    r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ rows: arcRows, count: 777 }) })) : r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ car: { descr: "FULL ARCHIVE DESCRIPTION " + "x".repeat(50) },
     first_seen: Date.now() - 50 * 864e5, prices: [{ at: Date.now() - 50 * 864e5, price: 36000 }, { at: Date.now() - 20 * 864e5, price: 34000 }, { at: Date.now() - 9 * 864e5, price: 31000 }],
     changes: [{ at: Date.now() - 20 * 864e5, ch: { price: 34000, mileage: 149000 } }] }) }));
   await ctx.route(/^https?:\/\/(?!x\/|arch\.test)/, (r) => r.abort());
@@ -86,6 +88,10 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   await pg.fill("#hTown", "Gdańsk"); await pg.locator("#hSave").click(); await pg.waitForTimeout(400);
   ok("home town saved", await pg.evaluate(() => window.__saved.autoHome && window.__saved.autoHome.name === "Gdańsk"));
   await pg.screenshot({ path: "/tmp/auto-pl.png" });
+  arcRows = [{ key: "arc1", src: "OLX", title: "ARCHIVE MAZDA 3", price: 21000, year: 2016, mileage: 120000, first_seen: new Date().toISOString() }];
+  await pg.reload(); await pg.waitForTimeout(1500);
+  ok("search answered by the home server archive", (await pg.locator(".car").count()) === 1 && /ARCHIVE MAZDA/.test(await pg.locator(".car").first().innerText())
+    && /777/.test(await pg.locator("#count").textContent()) && arcCalls.some((c) => c[0] === "gte" && c[1] === "last_seen"));
   ok("no page errors" + (errs.length ? ": " + errs.join(" | ") : ""), !errs.length);
   await b.close(); process.exit(bad ? 1 : 0);
 })();
