@@ -37,7 +37,7 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 - Page: `dealTag/distTag/relistTag` on cards, sort "deal", filters `distKm`+`near` / `dealMax` (query.js), car page `marketHist()` -> RPC `car_market_info` (fair, price chart, sold stats, offer helper), Settings "Where you are" (`autoHome`, RPC `car_place`), `car_memory_stats`.
 - Test SQL locally: Postgres 16 is in the container (`/usr/lib/postgresql/16/bin`), stub `auth.uid()`/roles, run main's auto.sql, seed, then the new one twice.
 
-Settings keys: autoArchive (tunnel url + key, server sets it), autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
+Settings keys: autoServer (home server status: ver, started, search ready, last important log lines; read it with a tmp workflow instead of SSH), autoArchive (tunnel url + key, server sets it), autoTabs (search tabs, server reads them), autoCrawl (server status, owner only; .gone = still-listed check counts, .watch = Selected prices), autoCrawlCfg, autoClaude, autoSelected, autoHidden, autoImport, autoLang, autoHome, ntfy. Car tabs (🚗) are NOT in autoTabs, only in localStorage `autoCarTabs`.
 
 ## Rules
 - Plain public fetches only. A site that blocks (403/captcha, e.g. mobile.de) is not added. No bot-protection evasion.

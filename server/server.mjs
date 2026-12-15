@@ -22,7 +22,11 @@ const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Geck
 const { OKAZJE_EMAIL, OKAZJE_PASSWORD } = process.env;
 if (!OKAZJE_EMAIL || !OKAZJE_PASSWORD) { console.log("OKAZJE_EMAIL / OKAZJE_PASSWORD missing (see ~/.okazje/env)"); process.exit(1); }
 for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { (ctxP ? ctxP.then((c) => c.close()).catch(() => {}) : Promise.resolve()).finally(() => process.exit(0)); setTimeout(() => process.exit(0), 5000); });
-const log = (m) => console.log(new Date().toISOString().slice(0, 19), m);
+const NOTE = [];   // recent important log lines -> setting "autoServer" (so problems can be seen without SSH; links blanked)
+const log = (m) => {
+  const t = new Date().toISOString().slice(0, 19); console.log(t, m);
+  if (/tunnel|updat|archive|error|fail|started|stopp/i.test(String(m))) { NOTE.push(t + " " + String(m).replace(/https:\/\/[^\s]+/g, "<link>").slice(0, 200)); if (NOTE.length > 20) NOTE.shift(); }
+};
 
 // ---- hidden browser (one shared Chromium profile so cookies persist) ----
 let ctxP = null, queue = Promise.resolve();
@@ -267,6 +271,12 @@ if (archive) {
   archive.backfill(window.DB.sb, window.DB.uid).catch((e) => log("archive copy stopped: " + e.message + " (resumes on next start)"))
     .finally(() => archive.buildSearch().catch((e) => log("archive search table: " + e.message)));
 }
+
+// ---- server status for the owner (setting "autoServer"): version, start time, archive search ready, recent important log lines ----
+const started = new Date().toISOString();
+let ver = "?"; try { ver = execFileSync("git", ["-C", repo, "rev-parse", "--short", "HEAD"]).toString().trim(); } catch (e) {}
+const report = () => window.DB.setSetting("autoServer", { ver, started, at: new Date().toISOString(), search: archive ? archive.searchReady() : null, notes: NOTE.slice() }).catch(() => {});
+setTimeout(report, 60e3); setInterval(report, 5 * 60e3);
 
 // ---- self-update: check the repo every 10 min; if it changed, exit so systemd restarts the new version ----
 setInterval(() => {
