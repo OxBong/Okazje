@@ -570,8 +570,8 @@ do $$ declare i text; begin
   end loop;
 end $$;
 create index concurrently if not exists cars_l100b on cars (l100);
-create index concurrently if not exists cars_seen2 on cars (last_seen);
-create index concurrently if not exists cars_geo2 on cars (lat, lon) where lat is not null;
 drop index if exists cars_l100;
+create index concurrently if not exists cars_seen2 on cars (last_seen);
 drop index if exists cars_seen;
+create index concurrently if not exists cars_geo2 on cars (lat, lon) where lat is not null;
 drop index if exists cars_geo;
