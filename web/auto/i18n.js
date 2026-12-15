@@ -1,6 +1,10 @@
 // CheckerAuto in Polish: translates the page's English text in place (static and dynamic), chosen in Settings or on first start.
 (function () {
   var D = {
+    "Client orders": "Zamówienia klientów", "Client report": "Raport dla klienta", "Make search tab": "Utwórz kartę wyszukiwania", "Mark done": "Oznacz jako gotowe", "Delete": "Usuń",
+    "No orders yet.": "Brak zamówień.", "Orders table not ready yet (the database update adds it).": "Tabela zamówień jeszcze nie gotowa (doda ją aktualizacja bazy).",
+    "Select the cars for this client first (☆ Select)": "Najpierw wybierz auta dla klienta (☆ Wybierz)", "Allow pop-ups to open the report": "Zezwól na wyskakujące okna, aby otworzyć raport",
+    "Car hunt orders from your offer page (Polish, oxbong.github.io/Okazje/hunter/). “Make search tab” turns the answers into a tab; select the best cars, then Selected › Client report.": "Zamówienia z Twojej strony z ofertą (oxbong.github.io/Okazje/hunter/). „Utwórz kartę wyszukiwania” zamienia odpowiedzi w kartę; wybierz najlepsze auta, potem Wybrane › Raport dla klienta.",
     "Searching…": "Szukam…",
     "Refreshing…": "Odświeżam…",
     "Loading cars…": "Wczytuję auta…",
@@ -99,6 +103,7 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^Client is in (.+): set the distance filter by hand if needed$/, "Klient jest w: $1 — ustaw filtr odległości ręcznie, jeśli trzeba"],
     [/^Couldn’t load more: (.+)$/, "Nie udało się wczytać więcej: $1"],
     [/^Short version \(the home server is off right now\)\. The full text is on (.+)\.$/, "Skrócona wersja (serwer domowy jest teraz wyłączony). Pełny tekst jest na $1."],
     [/^(\d{1,2}\.\d{1,2}\.\d{4}): ((?:mileage|title|description|photos|year|town|details|power|engine|fuel) .*)$/, function (m, d, t) { return d + ": " + t.replace(/^mileage →|, mileage →/g, function (x) { return x.replace("mileage", "przebieg"); }).replace(/^title →|, title →/g, function (x) { return x.replace("title", "tytuł"); })

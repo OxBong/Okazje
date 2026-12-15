@@ -224,6 +224,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 .specs { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 0; font-size: 14px; }
 .specs div { padding: 8px 0; border-bottom: 1px solid var(--line); }
 .specs div:nth-child(odd) { color: var(--muted); padding-right: 10px; }
+.ordlist { display: grid; gap: 8px; } .ord { border: 1px solid #2a3442; border-radius: 8px; padding: 8px; font-size: 13px; } .ord .acts { margin-top: 6px; display: flex; gap: 6px; }
 .descr { white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: #cdd6e3; }
 .loading { color: var(--muted); font-size: 13px; }
 .car h3, .car .gal img { cursor: pointer; }
@@ -363,6 +364,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <label class="f s6"><span class="lab">Other import fees (zł): recycling fee 500, inspection, translations</span><input id="iFees" type="number" inputmode="numeric"></label>
       <div class="acts"><button class="btn primary small" id="iSave">Save</button></div>
     </section>
+    <section class="sheet" id="ordCard" hidden><h3>Client orders</h3><div class="hint">Car hunt orders from your offer page (Polish, oxbong.github.io/Okazje/hunter/). “Make search tab” turns the answers into a tab; select the best cars, then Selected › Client report.</div><div id="ordList" class="ordlist"></div></section>
     <section class="sheet"><h3>Phone alerts</h3>
       <label class="f s6"><span class="lab">ntfy topic (same as Okazje)</span><input id="nTopic" autocomplete="off" spellcheck="false"></label>
       <span class="hint">Tabs with “Phone alert on BUY” send BUY and “worth a look” cars here.</span>
@@ -376,7 +378,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 </div></div>
 
 <div class="setp" id="selp" hidden><div class="setp-in wide">
-  <div class="setp-top"><h2>Selected cars <span id="selCount"></span></h2><div class="acts"><button class="btn small primary" id="selXls">Export to Excel</button><button class="btn small" id="selClear">Clear all</button><button class="x" id="selClose" aria-label="Close">×</button></div></div>
+  <div class="setp-top"><h2>Selected cars <span id="selCount"></span></h2><div class="acts"><button class="btn small" id="selRep">Client report</button><button class="btn small primary" id="selXls">Export to Excel</button><button class="btn small" id="selClear">Clear all</button><button class="x" id="selClose" aria-label="Close">×</button></div></div>
   <div class="hint">Best price, mileage, year and power are in green. Click a car for everything about it. The Excel file has the photos, all the details, and cost columns (tax, insurance, fuel, first-year total) you can edit.</div>
   <div class="cmpwrap"><table class="cmp" id="selTable"></table></div>
 </div></div>
@@ -397,6 +399,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
 <script src="../config.js"></script>
 <script src="../db.js"></script>
 <script src="query.js"></script>
+<script src="privacy.js"></script>
 <script src="auto-checker.js"></script>
 <script src="models.js"></script>
 <script>
@@ -845,7 +848,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     aim = Math.min(round500(aim), price); open = Math.min(round500(open), aim); walk = Math.max(round500(walk), aim);
     return { open: open, aim: aim, walk: walk, why: why };
   }
-  // ---- home server archive (server/archive.mjs): full listing, every price change and edit, kept forever; Supabase is the fallback ----
+  // ---- home server archive (server/archive.mjs): full listing, every price change and edit, kept 90 days after a car is gone; Supabase is the fallback ----
   // the address is remembered on this device, so a slow database never holds up the first search
   var arcAt = 0, arcP = null, arcMem = null;
   try { arcMem = JSON.parse(localStorage.autoArcInfo || "null"); } catch (e) {}
@@ -875,6 +878,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }, function () { return null; });
   }
   function arcCar(key) {
+    // full stored copies (long description, edits, every price) only for the owner: shared accounts read the listing itself (link out / their own app)
+    if (CARS !== "cars") return Promise.resolve(null);
     return arcInfo().then(function (a) {
       if (!a || !a.url) return null;
       var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { ctl && ctl.abort(); }, 6000);
@@ -1308,6 +1313,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     status(); memStatus(); $("setp").hidden = false; $("hTown").value = home.name; $("hInfo").textContent = "";
     DB.getSetting("autoClaude").then(function (c) { c = c || {}; $("clMode").value = c.mode || "on"; $("clModel").value = c.model || "haiku"; $("clPerDay").value = c.perDay || ""; });
     DB.getSetting("ntfy").then(function (t) { $("nTopic").value = t || ""; });
+    loadOrders();
     var ic = Object.assign({}, Q.IMPORT_DEFAULT, impCfg || {}); ["DE", "AT", "NL", "BE"].forEach(function (k) { $("i" + k).value = ic[k]; }); $("iFees").value = ic.fees; showHid();
     DB.sb.auth.getUser().then(function (r) { $("acc").textContent = r.data && r.data.user ? "Logged in as " + r.data.user.email : ""; });
     var A = window.checkerauto;
@@ -1379,6 +1385,87 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }, 6000);
   };
 
+  // ---- car hunter (owner only): orders from the offer page (web/hunter/, table hunter_orders) -> a search tab; Selected -> Polish client report ----
+  var orders = [];
+  function loadOrders() {
+    $("ordCard").hidden = !hasServer; if (!hasServer) return;
+    sb.from("hunter_orders").select("*").order("created", { ascending: false }).limit(30).then(function (r) {
+      orders = r.error ? [] : r.data;
+      $("ordList").innerHTML = r.error ? '<div class="hint">Orders table not ready yet (the database update adds it).</div>' : !orders.length ? '<div class="hint">No orders yet.</div>' :
+        orders.map(function (o) {
+          var bits = [o.budget ? "up to " + zl(o.budget) : "", o.body, o.makes, o.year_from ? "from " + o.year_from : "", o.km_max ? "max " + o.km_max.toLocaleString("pl-PL") + " km" : "", o.fuel, o.gearbox, o.import ? "import OK" : "", o.place ? o.place + (o.dist_km ? " +" + o.dist_km + " km" : "") : ""].filter(Boolean);
+          return '<div class="ord" data-id="' + o.id + '"><b>' + esc(o.name) + '</b> · ' + esc(o.contact) + ' · <span class="hint">' + new Date(o.created).toLocaleDateString("pl-PL") + ' · ' + esc(o.status) + '</span><div>' + esc(bits.join(" · ")) + '</div>' +
+            (o.must || o.notes ? '<div class="hint">' + esc([o.must, o.notes, o.by_when ? "by " + o.by_when : ""].filter(Boolean).join(" · ")) + '</div>' : "") +
+            '<div class="acts"><button class="btn small primary" data-o="tab">Make search tab</button><button class="btn small" data-o="done">Mark done</button><button class="btn small" data-o="del">Delete</button></div></div>';
+        }).join("");
+    });
+  }
+  function orderTab(o) {
+    var t = newTab(), f = t.f, MAP_BODY = { city: 1, hatchback: 1, kombi: 1, sedan: 1, suv: 1, crossover: 1, minivan: 1, van: 1, coupe: 1, cabrio: 1, pickup: 1, liftback: 1 };
+    if (o.budget) f.max = o.budget;
+    if (o.year_from) f.yearFrom = o.year_from;
+    if (o.km_max) f.kmMax = o.km_max;
+    if (o.makes) f.q = o.makes;
+    var bodies = String(o.body || "").split(/[,\s]+/).filter(function (b) { return MAP_BODY[b]; }); if (bodies.length) f.bodies = bodies;
+    var fuels = String(o.fuel || "").split(/[,\s]+/).filter(function (x) { return ["petrol", "diesel", "hybrid", "electric", "lpg"].indexOf(x) >= 0; }); if (fuels.length) f.fuels = fuels;
+    if (o.gearbox === "manual" || o.gearbox === "automatic") f.gearbox = o.gearbox;
+    if (o.import) f.market = "all";
+    if (o.dist_km && home && home.lat) { f.distKm = o.dist_km; f.near = { lat: home.lat, lon: home.lon, name: home.name }; }
+    t.name = ("Klient: " + o.name).slice(0, 40);
+    t.want = [o.must, o.notes].filter(Boolean).join(". ");
+    return t;
+  }
+  $("ordList").onclick = function (e) {
+    var b = e.target.closest("[data-o]"), box = b && b.closest("[data-id]"), o = box && orders.find(function (x) { return String(x.id) === box.dataset.id; }); if (!o) return;
+    if (b.dataset.o === "tab") {
+      var t = orderTab(o); tabs.push(t); saveTabs(); $("setp").hidden = true; open(t);
+      if (o.status === "new") sb.from("hunter_orders").update({ status: "searching" }).eq("id", o.id).then(function () {});
+      if (o.place && !o.dist_km) toast("Client is in " + o.place + ": set the distance filter by hand if needed");
+      return;
+    }
+    if (b.dataset.o === "done") return sb.from("hunter_orders").update({ status: "done" }).eq("id", o.id).then(loadOrders);
+    if (b.dataset.o === "del" && confirm("Delete this order and the client's contact details?")) sb.from("hunter_orders").delete().eq("id", o.id).then(loadOrders);
+  };
+  // Polish report for the client from the Selected cars: facts, price vs market, red flags, VIN, what to offer; notes are editable, then Print / PDF
+  function clientReport() {
+    if (!sel.length) return toast("Select the cars for this client first (☆ Select)");
+    var w = window.open("", "_blank"); if (!w) return toast("Allow pop-ups to open the report");
+    w.document.write("<p style='font:16px sans-serif'>Przygotowuję raport…</p>");
+    Promise.all(sel.map(function (c) {
+      return sb.rpc("car_market_info", { k: c.key }).then(function (r) { return r.error ? {} : (r.data || {}); }, function () { return {}; });
+    })).then(function (infos) {
+      var FU = { petrol: "benzyna", diesel: "diesel", hybrid: "hybryda", electric: "elektryczny", lpg: "LPG", other: "inne" };
+      var e = function (x) { return esc(x == null ? "" : String(x)); }, pl = function (n) { return n ? Math.round(n).toLocaleString("pl-PL") + " zł" : "—"; };
+      var cars = sel.map(function (c, i) {
+        var I = infos[i] || {}, of = offerFor(c, I), vi = window.AutoParse && window.AutoParse.vinInfo ? window.AutoParse.vinInfo(c) : {};
+        var deal = c.deal == null || !c.fair ? "brak danych" : c.deal < 0 ? (-c.deal) + "% poniżej rynku" : c.deal > 0 ? c.deal + "% powyżej rynku" : "w cenie rynkowej";
+        var L = Q.landed(c, impCfg), d = Q.countryOf(c.src) ? null : Q.km(home, c), days = daysAgo(c.first_seen);
+        var rows = [
+          ["Cena / rynek", pl(c.price) + " · rynek ≈ " + pl(c.fair) + " · " + deal],
+          ["Rok, przebieg", [c.year, c.mileage ? c.mileage.toLocaleString("pl-PL") + " km" : ""].filter(Boolean).join(" · ")],
+          ["Silnik", [FU[c.fuel], c.engine || (c.engine_cc ? c.engine_cc + " cm³" : ""), c.power || (c.power_hp ? c.power_hp + " KM" : ""), c.gearbox === "automatic" ? "automat" : c.gearbox === "manual" ? "manual" : ""].filter(Boolean).join(" · ")],
+          ["Gdzie", L ? "Za granicą: koszt w Polsce ok. " + pl(L.total) + " (akcyza, transport, opłaty)" : [c.city, c.region].filter(Boolean).join(", ") + (d != null ? " · " + d + " km od klienta" : "")],
+          ["Na rynku", days != null ? days + " dni" + (c.relist ? " · wystawiane ponownie" : "") : ""],
+          ["Czerwone flagi", (c.flags || []).length ? c.flags.join("; ") : "nie znaleziono w ogłoszeniu"],
+          ["VIN", vi.vin ? vi.vin + " — sprawdź historię na historiapojazdu.gov.pl (VIN, nr rej., data 1. rejestracji)" : "brak w ogłoszeniu — poproś sprzedającego o VIN, nr rejestracyjny i datę 1. rejestracji"],
+          ["Negocjacje", of ? "otwarcie " + pl(of.open) + " · cel " + pl(of.aim) + " · maks. " + pl(of.walk) : "—"],
+          ["Plusy", "<i>(uzupełnij)</i>", 1], ["Pytania do sprzedającego", "<i>(uzupełnij)</i>", 1]];
+        return '<section><h2>' + (i + 1) + '. <a href="' + e(c.url) + '">' + e(c.title) + '</a></h2><table>' + rows.filter(function (r) { return r[1]; }).map(function (r) {
+          return '<tr><th>' + r[0] + '</th><td' + (r[2] ? ' contenteditable="true" class="ed"' : "") + '>' + (r[2] ? r[1] : e(r[1])) + '</td></tr>';
+        }).join("") + '</table></section>';
+      }).join("");
+      var html = '<!DOCTYPE html><html lang="pl"><head><meta charset="utf-8"><title>Raport: wybrane auta</title><style>' +
+        'body{font:14px/1.5 -apple-system,Segoe UI,sans-serif;max-width:860px;margin:24px auto;padding:0 16px;color:#111}h1{font-size:22px}h2{font-size:16px;margin:22px 0 6px}' +
+        'table{border-collapse:collapse;width:100%}th{text-align:left;width:190px;vertical-align:top;color:#555;font-weight:600}th,td{padding:5px 8px;border-bottom:1px solid #e3e3e3}' +
+        '.ed{background:#fffbe6}.top{display:flex;gap:8px;margin-bottom:12px}.note{color:#666;font-size:12px;margin-top:24px}@media print{.top{display:none}.ed{background:none}}</style></head><body>' +
+        '<div class="top"><button onclick="print()">Drukuj / zapisz PDF</button></div>' +
+        '<h1>Wybrane auta dla: <span contenteditable="true" class="ed">(imię klienta)</span></h1>' +
+        '<p><b>Podsumowanie:</b> <span contenteditable="true" class="ed">budżet, kryteria, ile ofert przejrzano, TOP 3 i dlaczego</span></p>' +
+        '<p>Przygotowano ' + new Date().toLocaleDateString("pl-PL") + '. Ceny rynkowe to mediana podobnych ofert (model, rocznik ±1, paliwo, moc, przebieg).</p>' + cars +
+        '<p class="note">Raport to porada przy wyborze, nie inspekcja techniczna. Przed zakupem sprawdź historię pojazdu i zrób przegląd u mechanika. Zdjęcia i pełne opisy są w ogłoszeniach (linki).</p></body></html>';
+      w.document.open(); w.document.write(html); w.document.close();
+    });
+  }
   // ---- Selected cars: pick cars from any tab, compare them side by side, export to Excel ----
   var sel = [];
   try { sel = JSON.parse(localStorage.autoSel || "[]"); } catch (e) { sel = []; }
@@ -1457,6 +1544,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   $("selBtn").onclick = openSelected;
   $("selClose").onclick = function () { if (location.hash === "#selected" && window.opener) return window.close(); $("selp").hidden = true; };
+  $("selRep").onclick = clientReport;
   $("selClear").onclick = function () { if (!sel.length) return; if (!confirm("Clear all " + sel.length + " selected cars?")) return; sel = []; selSave(); draw(); };
   $("selTable").onclick = function (e) {
     var el = e.target.closest("[data-act]"); if (!el) return;
