@@ -635,8 +635,15 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     if (reset && hit) { $("count").textContent = hit.count || "Refreshing…"; $("more").hidden = !hit.more; draw(); }
     else if (reset) $("count").textContent = "Searching…";
     else { $("more").disabled = true; $("more").textContent = "Loading…"; }
-    q = q.range(page * PAGE, page * PAGE + PAGE - 1); if (ctl && q.abortSignal) q = q.abortSignal(ctl.signal);
-    q.then(function (r) {
+    q = q.range(page * PAGE, page * PAGE + PAGE - 1);
+    var arc = noMarket || noFuel || oldDb ? Promise.resolve(null) : arcSearch(f, so, page * PAGE, page * PAGE + PAGE - 1, ctl && ctl.signal);
+    arc.then(function (o) {
+      if (o) return { data: o.rows, error: null, arc: o };
+      if (ctl && ctl.signal.aborted) return { data: [], error: null, stale: true };
+      if (ctl && q.abortSignal) q = q.abortSignal(ctl.signal);
+      return q;
+    }).then(function (r) {
+      if (r.stale) return;
       $("more").disabled = false; $("more").textContent = "Show more";
       if (my !== seq) return;
       if (reset && !r.error) cars = [];
@@ -654,7 +661,11 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       var seen = {}; cars.forEach(function (c) { seen[fp(c)] = c; });
       r.data.forEach(function (c) { var k = fp(c), o = seen[k]; if (!o) { seen[k] = c; cars.push(c); } else if (!o.image && c.image) { cars[cars.indexOf(o)] = c; seen[k] = c; } });
       $("more").hidden = r.data.length < PAGE;
-      if (reset) { resCache[ck] = { cars: cars.slice(), more: !$("more").hidden, count: hit && hit.count, at: Date.now() }; countCars(f, my); }
+      if (reset) {
+        var arcN = r.arc && r.arc.count != null ? r.arc.count.toLocaleString("pl-PL") + " cars match" : null;
+        resCache[ck] = { cars: cars.slice(), more: !$("more").hidden, count: arcN || (hit && hit.count), at: Date.now() };
+        if (arcN) $("count").textContent = arcN; else countCars(f, my);
+      }
       loadVerdicts(r.data.map(function (c) { return c.key; })).then(draw);
       // cars whose full listing (description, condition) wasn't read yet: ask the home server to read them first
       var want = r.data.map(function (c) { return c.key; }).slice(0, 40);   // the database keeps only those not read yet
@@ -829,12 +840,33 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     return { open: open, aim: aim, walk: walk, why: why };
   }
   // ---- home server archive (server/archive.mjs): full listing, every price change and edit, kept forever; Supabase is the fallback ----
-  var arcAt = 0, arcP = null;
+  // the address is remembered on this device, so a slow database never holds up the first search
+  var arcAt = 0, arcP = null, arcMem = null;
+  try { arcMem = JSON.parse(localStorage.autoArcInfo || "null"); } catch (e) {}
   function arcInfo() {
     if (arcP && Date.now() - arcAt < 10 * 60e3) return arcP;
     arcAt = Date.now();
-    arcP = (CARS === "cars" ? DB.getSetting("autoArchive") : sb.rpc("car_archive").then(function (r) { return r.data; })).catch(function () { return null; });
+    var p = (CARS === "cars" ? DB.getSetting("autoArchive") : sb.rpc("car_archive").then(function (r) { return r.data; })).catch(function () { return null; })
+      .then(function (a) { if (a && a.url) { arcMem = a; try { localStorage.autoArcInfo = JSON.stringify(a); } catch (e) {} } return a || arcMem; });
+    arcP = arcMem ? Promise.resolve(arcMem) : p;
+    p.then(function (a) { arcP = Promise.resolve(a); });
     return arcP;
+  }
+  // searching: the home server's archive answers in well under a second (its own disk, no shared limits); Supabase is the fallback.
+  // The tab's filters are recorded from AutoQuery.apply and replayed there as SQL. Down or slow: Supabase for the next 2 minutes.
+  var arcDown = 0;
+  function arcSearch(f, so, from, to, signal) {
+    if (Date.now() < arcDown || !window.Proxy || !window.fetch) return Promise.resolve(null);
+    return arcInfo().then(function (a) {
+      if (!a || !a.url || (signal && signal.aborted)) return null;
+      var calls = [], R = new Proxy({}, { get: function (o, m) { return function () { calls.push([m].concat([].slice.call(arguments))); return R; }; } });
+      Q.apply(R, f);
+      var ctl = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ctl) ctl.abort(); }, 6000);
+      if (signal && ctl) signal.addEventListener("abort", function () { ctl.abort(); });
+      var u = a.url + "/search?k=" + encodeURIComponent(a.k) + "&q=" + encodeURIComponent(JSON.stringify({ calls: calls, sort: so, from: from, to: to }));
+      return fetch(u, { signal: ctl && ctl.signal }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        .then(function (o) { clearTimeout(t); o = o && o.rows ? o : null; if (!o && !(signal && signal.aborted)) arcDown = Date.now() + 2 * 60e3; return o; });
+    }, function () { return null; });
   }
   function arcCar(key) {
     return arcInfo().then(function (a) {

@@ -15,6 +15,51 @@ const unpack = (b) => (b ? JSON.parse(zlib.inflateRawSync(Buffer.from(b)).toStri
 const ms = (t) => (t == null ? null : typeof t === "number" ? t : Date.parse(t) || null);
 const hashOf = (o) => crypto.createHash("sha1").update(JSON.stringify(Object.keys(o).sort().filter((k) => !SKIP[k] && o[k] != null).map((k) => [k, o[k]]))).digest("base64").slice(0, 16);
 
+// what a car card needs (the page's LIST_COLS + market columns)
+const LIST = ["src", "title", "price", "year", "mileage", "fuel", "gearbox", "engine", "engine_cc", "power", "power_hp", "body", "city", "region", "url", "image", "photos", "first_seen",
+  "cond", "flags", "price_was", "price_at", "l100", "l100_listed", "seg", "fair", "deal", "deal_n", "lat", "lon", "geo_q", "relist", "fresh"];
+// AutoQuery.apply's PostgREST calls -> SQL (columns whitelisted; values always bound as parameters)
+const COLS = { title: "t", src: "src", price: "price", year: "year", mileage: "mileage", fuel: "fuel", gearbox: "gearbox", power_hp: "power_hp", engine_cc: "engine_cc",
+  body: "body", region: "region", cond: "cond", flags: "flags", first_seen: "first_seen", last_seen: "last_seen", l100: "l100", deal: "deal", lat: "lat", lon: "lon", price_at: "price_at" };
+function col(c) { const x = COLS[c]; if (!x) throw new Error("unknown column " + c); return x; }
+function listVals(v) {   // ["a","b"] or '("a","b")' or "(a,b)"
+  if (Array.isArray(v)) return v.map(String);
+  const s = String(v).trim().replace(/^\(|\)$/g, ""), out = []; let cur = "", qd = false;
+  for (const ch of s) { if (ch === '"') qd = !qd; else if (ch === "," && !qd) { out.push(cur); cur = ""; } else cur += ch; }
+  if (cur !== "" || out.length) out.push(cur);
+  return out.map((x) => x.trim());
+}
+const like = (v) => String(v).replace(/[%*]/g, "").toLowerCase();
+function inSql(c, vals, args, not) { if (!vals.length) return not ? "1" : "0"; args.push(...vals); return c + (not ? " not in (" : " in (") + vals.map(() => "?").join(",") + ")"; }
+function cond1(c, op, v, args, not) {   // one PostgREST condition
+  const C = col(c);
+  if (op === "ilike") { args.push(like(v)); return "instr(" + C + ", ?) " + (not ? "= 0" : "> 0"); }
+  if (op === "in") return inSql(C, listVals(v), args, not);
+  if (op === "is") return C + (not ? " is not null" : " is null");
+  const sym = { eq: "=", gte: ">=", lte: "<=", gt: ">", lt: "<" }[op]; if (!sym) throw new Error("unknown op " + op);
+  args.push(v); return (not ? "not " : "") + C + " " + sym + " ?";
+}
+function splitTop(s) { const out = []; let d = 0, cur = ""; for (const ch of s) { if (ch === "(") d++; if (ch === ")") d--; if (ch === "," && d === 0) { out.push(cur); cur = ""; } else cur += ch; } if (cur) out.push(cur); return out; }
+function orItem(s, args) {   // "title.ilike.*x*", "cond.in.(a,b)", "col.not.in.(..)", "cond.is.null", "and(a,b)"
+  if (/^and\(/.test(s)) return "(" + splitTop(s.slice(4, -1)).map((x) => orItem(x, args)).join(" and ") + ")";
+  const m = /^([a-z_0-9]+)\.(not\.)?([a-z]+)\.(.*)$/.exec(s); if (!m) throw new Error("bad filter " + s);
+  return cond1(m[1], m[3], m[4], args, !!m[2]);
+}
+function toSql(calls) {
+  const where = [], args = [];
+  for (const c of calls) {
+    const [m, a, b, d] = c;
+    if (m === "or") where.push("(" + splitTop(String(a)).map((x) => orItem(x, args)).join(" or ") + ")");
+    else if (m === "not") where.push(cond1(a, b, d, args, true));
+    else if (m === "is") where.push(cond1(a, "is", null, args, false));
+    else if (m === "in") where.push(inSql(col(a), listVals(b), args, false));
+    else if (["gte", "lte", "eq", "gt", "lt"].includes(m)) where.push(cond1(a, m, b, args, false));
+    else throw new Error("unknown call " + m);
+  }
+  return { where: where.length ? where : ["1"], args };
+}
+export const _toSql = toSql;   // tests
+
 export async function openArchive(log) {
   let Db;
   try { ({ DatabaseSync: Db } = await import("node:sqlite")); } catch (e) { log("archive off: this Node has no built-in SQLite (" + e.message + ")"); return null; }
@@ -26,7 +71,14 @@ export async function openArchive(log) {
     create index if not exists versions_key on versions (key, at);
     create table if not exists prices (key text not null, at int not null, price int);
     create index if not exists prices_key on prices (key, at);
-    create table if not exists meta (k text primary key, v text);`);
+    create table if not exists meta (k text primary key, v text);
+    create table if not exists search (key text primary key, src text, t text, price int, year int, mileage int, fuel text, gearbox text, power_hp int, engine_cc int,
+      body text, region text, cond text, flags text, first_seen text, last_seen text, l100 real, deal int, lat real, lon real, price_at text, gone int);
+    create index if not exists search_first on search (first_seen);
+    create index if not exists search_last on search (last_seen);
+    create index if not exists search_price on search (price);
+    create index if not exists search_deal on search (deal);
+    create index if not exists search_l100 on search (l100);`);
   const q = {
     get: db.prepare("select * from cars where key = ?"),
     ins: db.prepare("insert into cars (key, src, first_seen, last_seen, gone_at, gone_why, price, hash, data) values (?, ?, ?, ?, null, null, ?, ?, ?)"),
@@ -38,6 +90,14 @@ export async function openArchive(log) {
     gone: db.prepare("update cars set gone_at = ?, gone_why = ? where key = ? and gone_at is null"),
     meta: db.prepare("select v from meta where k = ?"),
     setMeta: db.prepare("insert into meta (k, v) values (?, ?) on conflict (k) do update set v = excluded.v"),
+    times: db.prepare("select first_seen, last_seen, gone_at from cars where key = ?"),
+    sIns: db.prepare(`insert into search (key, src, t, price, year, mileage, fuel, gearbox, power_hp, engine_cc, body, region, cond, flags, first_seen, last_seen, l100, deal, lat, lon, price_at, gone)
+      values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (key) do update set src = excluded.src, t = excluded.t, price = excluded.price, year = excluded.year,
+      mileage = excluded.mileage, fuel = excluded.fuel, gearbox = excluded.gearbox, power_hp = excluded.power_hp, engine_cc = excluded.engine_cc, body = excluded.body, region = excluded.region,
+      cond = excluded.cond, flags = excluded.flags, first_seen = excluded.first_seen, last_seen = excluded.last_seen, l100 = excluded.l100, deal = excluded.deal, lat = excluded.lat,
+      lon = excluded.lon, price_at = excluded.price_at, gone = excluded.gone`),
+    sSeen: db.prepare("update search set last_seen = ?, gone = 0 where key = ?"),
+    sGone: db.prepare("update search set gone = 1 where key = ?"),
   };
   const tx = (f) => { db.exec("begin"); try { const r = f(); db.exec("commit"); return r; } catch (e) { db.exec("rollback"); throw e; } };
 
@@ -58,6 +118,16 @@ export async function openArchive(log) {
       if (h !== o.hash) q.ver.run(r.key, now, pack(m));
     }
     if (price != null && (!o || o.price !== price) && !opt.noPrice) q.price.run(r.key, now, price);
+    index(r.key, m);
+  }
+  // the search table (typed columns + indexes) behind /search: what the app filters and sorts on
+  const iso = (t) => (t == null ? null : new Date(t).toISOString());
+  const n = (v) => (v == null || v === "" || isNaN(+v) ? null : +v);
+  function index(key, m) {
+    const t = q.times.get(key); if (!t) return;
+    q.sIns.run(key, m.src || null, String(m.title || "").toLowerCase(), n(m.price), n(m.year), n(m.mileage), m.fuel || null, m.gearbox || null, n(m.power_hp), n(m.engine_cc),
+      m.body || null, m.region || null, m.cond || null, Array.isArray(m.flags) && m.flags.length ? "x" : null, iso(t.first_seen), iso(t.last_seen),
+      n(m.l100 ?? m.l100_listed), n(m.deal), n(m.lat), n(m.lon), m.price_at ? iso(ms(m.price_at)) : null, t.gone_at ? 1 : 0);
   }
 
   const A = {
@@ -74,8 +144,8 @@ export async function openArchive(log) {
         const now = Date.now();
         if (kind === "seen") tx(() => d.forEach((r) => put(r, now)));
         else if (kind === "details") tx(() => put(d, now));
-        else if (kind === "alive") q.seen.run(now, d.key);
-        else if (kind === "gone") q.gone.run(now, String(d.why || "gone").slice(0, 60), d.key);
+        else if (kind === "alive") { q.seen.run(now, d.key); q.sSeen.run(iso(now), d.key); }
+        else if (kind === "gone") { q.gone.run(now, String(d.why || "gone").slice(0, 60), d.key); q.sGone.run(d.key); }
       } catch (e) { log("archive " + kind + ": " + e.message); }
     },
     meta: (k) => q.meta.get(k)?.v ?? null,
@@ -116,6 +186,42 @@ export async function openArchive(log) {
         log("archive: backup copy ready (" + Math.round(fs.statSync(out).size / 1048576) + " MB)");
       } catch (e) { log("archive backup: " + e.message); }
     },
+    // one-time: fill the search table from the cars already archived (in slices, so the crawler keeps running)
+    async buildSearch() {
+      if (A.meta("search_v1")) return;
+      let after = A.meta("search_key") || "", done = 0;
+      const page = db.prepare("select key, data from cars where key > ? order by key limit 2000");
+      for (;;) {
+        const rows = page.all(after); if (!rows.length) break;
+        tx(() => rows.forEach((r) => { try { index(r.key, unpack(r.data)); } catch (e) {} }));
+        after = rows[rows.length - 1].key; A.setMeta("search_key", after); done += rows.length;
+        await new Promise((s) => setTimeout(s, 50));
+      }
+      A.setMeta("search_v1", new Date().toISOString());
+      log("archive: search table ready (" + done + " cars)");
+    },
+    searchReady: () => !!A.meta("search_v1"),
+    // a tab's filters, recorded from AutoQuery.apply in the page (gte/lte/eq/in/is/not/or calls), as SQL on the search table
+    search(o) {
+      const { where, args } = toSql(o.calls || []);
+      const so = o.sort || "", from = Math.max(0, +o.from || 0), lim = Math.min(100, Math.max(1, (+o.to || 47) - from + 1));
+      let w = where.concat(["gone = 0"]), order;
+      if (so === "fuel") order = "l100 is null, l100";
+      else if (so === "drop") { w.push("price_at is not null"); order = "price_at desc"; }
+      else if (so === "deal") { w.push("deal is not null"); order = "deal, first_seen desc"; }
+      else order = { price: "price", year: "year is null, year desc", km: "mileage is null, mileage" }[so] || "first_seen desc";
+      const W = " where " + w.join(" and ");
+      const keys = db.prepare("select key, first_seen from search" + W + " order by " + order + " limit ? offset ?").all(...args, lim, from);
+      const count = from ? null : db.prepare("select count(*) n from search" + W).get(...args).n;
+      const rows = keys.map((k) => {
+        const d = A.get(k.key); if (!d) return null;
+        const r = { key: k.key, first_seen: k.first_seen };
+        for (const c of LIST) if (d[c] != null && c !== "first_seen") r[c] = d[c];
+        if (Array.isArray(r.photos)) r.photos = r.photos.slice(0, 8);
+        return r;
+      }).filter(Boolean);
+      return { rows, count };
+    },
     get(key) { try { const o = q.get.get(key); return o ? unpack(o.data) : null; } catch (e) { return null; } },
     car(key) {
       const o = q.get.get(key); if (!o) return null;
@@ -133,7 +239,7 @@ export async function openArchive(log) {
   return A;
 }
 
-// Small read-only web API for the app: /car?key=..  /cars?keys=a,b  /stats   (every call needs ?k=<token>)
+// Small read-only web API for the app: /car?key=..  /cars?keys=a,b  /stats  /search?q={calls,sort,from,to}   (every call needs ?k=<token>)
 export function serveArchive(A, token, port, log) {
   const srv = http.createServer((req, res) => {
     const u = new URL(req.url, "http://x"), send = (code, o) => {
@@ -144,6 +250,10 @@ export function serveArchive(A, token, port, log) {
     if (u.searchParams.get("k") !== token) return send(403, { error: "bad key" });
     try {
       if (u.pathname === "/stats") return send(200, A.stats());
+      if (u.pathname === "/search") {
+        if (!A.searchReady()) return send(503, { error: "search table still being built" });
+        return send(200, A.search(JSON.parse(u.searchParams.get("q") || "{}")));
+      }
       if (u.pathname === "/car") return send(200, A.car(u.searchParams.get("key") || "") || { error: "not found" });
       if (u.pathname === "/cars") {
         const keys = (u.searchParams.get("keys") || "").split(",").filter(Boolean).slice(0, 100), out = {};

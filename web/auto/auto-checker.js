@@ -369,7 +369,10 @@
       if (o.flags && o.flags.length) r.flags = o.flags.concat((r.flags || []).filter(function (f) { return o.flags.indexOf(f) < 0; }));
     });
     rows.forEach(function (r) { var o = known[r.key]; if ("l100_listed" in r && r.l100_listed == null && o && o.l100_listed != null) r.l100_listed = o.l100_listed; });
-    var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
+    // .select: the archive's search (server/archive.mjs) also needs what the database works out itself (place, fuel-use estimate, model, relisting)
+    var DER = "key,seg,lat,lon,geo_q,l100,relist,fair,deal,deal_n";
+    var up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" }).select(DER);
+    if (up.error && /cars\.(seg|lat|lon|geo_q|l100|relist|fair|deal|deal_n)\b/.test(up.error.message || "")) up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     if (up.error && /fresh/.test(up.error.message || "")) { noFresh = true; rows.forEach(function (r) { delete r.fresh; }); up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" }); }
     if (up.error && /cond|flags|price_was|price_at|column/.test(up.error.message || "")) {   // newer columns not added yet (supabase/auto.sql): save without them
       rows.forEach(function (r) { delete r.cond; delete r.flags; delete r.price_was; delete r.price_at; delete r.l100_listed; });
@@ -377,7 +380,8 @@
       up = await sb.from("cars").upsert(rows, { onConflict: "user_id,key" });
     }
     must(up);
-    arch("seen", rows);
+    var der = {}; (up.data || []).forEach(function (d) { der[d.key] = d; });
+    arch("seen", rows.map(function (r) { return der[r.key] ? Object.assign({}, der[r.key], r) : r; }));
     return rows.filter(function (r) { return !known[r.key]; }).length;   // how many were new
   }
 

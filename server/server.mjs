@@ -264,7 +264,8 @@ if (archive) {
   serveArchive(archive, archiveKey, 8790, log);
   startTunnel(8790, (url) => window.DB.setSetting("autoArchive", { url, k: archiveKey, at: new Date().toISOString() }), log);
   setTimeout(() => archive.snapshot(), 20 * 60e3); setInterval(() => archive.snapshot(), 6 * 3600e3);
-  archive.backfill(window.DB.sb, window.DB.uid).catch((e) => log("archive copy stopped: " + e.message + " (resumes on next start)"));
+  archive.backfill(window.DB.sb, window.DB.uid).catch((e) => log("archive copy stopped: " + e.message + " (resumes on next start)"))
+    .finally(() => archive.buildSearch().catch((e) => log("archive search table: " + e.message)));
 }
 
 // ---- self-update: check the repo every 10 min; if it changed, exit so systemd restarts the new version ----
