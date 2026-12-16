@@ -465,12 +465,6 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var w = window.open(location.href.split("#")[0] + "#car=" + encodeURIComponent(c.key), "car-" + c.key.replace(/\W/g, "_"));
     if (!w) carTab(c, true);
   }
-  // the Garage (garage.html): plan a build on this car in 3D; owner's account only while it's tested
-  function garage(c) {
-    try { localStorage["autoGarage:" + c.key] = JSON.stringify(Object.assign(carSnap(c), { photos: (c.photos || []).slice(0, 12), specs: c.specs || {} })); } catch (e) {}
-    var w = window.open(location.href.split("#")[0].replace(/index\.html$/, "") + "garage.html#" + encodeURIComponent(c.key), "garage-" + c.key.replace(/\W/g, "_"));
-    if (!w && !window.checkerauto) location.href = "garage.html#" + encodeURIComponent(c.key);
-  }
   function open(t) {
     if (dc && !$("det").hidden) { $("det").hidden = true; dc = null; clearInterval(dPoll); }
     $("det").classList.remove("intab"); if (!/^#car=/.test(location.hash)) $("detBack").textContent = t.car ? "× Close tab" : "‹ Back";
@@ -1146,7 +1140,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       (tags.length || c.cond ? '<div class="tags">' + dealTag(c) + condTag(c) + flagTag(c) + distTag(c) + relistTag(c) + tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
       (redFlags(c).length ? '<div class="flags">' + redFlags(c).map(function (f) { return '<div>🚩 ' + esc(f) + '</div>'; }).join("") + '</div>' : "") +
       (flaggedOut(c) ? '<div class="flags"><div>This car has a red flag, so this tab hides it (turn on “Show red-flagged cars” to keep such cars).</div></div>' : !fits(c) ? '<div class="flags"><div>The listing says this car is ' + COND_WHY[c.cond || "used"] + ', which this tab filters out. It leaves the list when you go back.</div></div>' : "") +
-      '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + (hasServer ? '<button class="btn small" data-act="garage">🛠 Garage</button>' : "") + '</div></section>' +
+      '<div class="hint">' + esc([c.city, c.region && c.region.charAt(0).toUpperCase() + c.region.slice(1)].filter(Boolean).join(", ")) + '</div>' + busy + '<div class="acts">' + pickBtn(c) + '</div></section>' +
       '<section class="sheet"><h3>Market check</h3><div id="mkCheck"><span class="loading">Comparing with similar cars…</span></div></section>' +
       '<section class="sheet"><h3>Price history and what to offer</h3><div id="mkHist" class="hist"><span class="loading">Loading the market memory…</span></div></section>' +
       landedHtml(c) + historyHtml(c) +
@@ -1205,7 +1199,6 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     var el = e.target.closest("[data-act]"); if (!el || !dc) return;
     if (el.dataset.act === "pick") return selToggle(dc, drawDet);
     if (el.dataset.act === "ask") askAI(dc);
-    if (el.dataset.act === "garage") garage(dc);
     if (el.dataset.act === "copy") navigator.clipboard.writeText(el.previousElementSibling.textContent).then(function () { toast("Copied"); });
     if (el.dataset.act === "history") openHistory(dc);
     if (el.dataset.act === "compare") {   // the similar cars the market check used, in their own tab, cheapest first
@@ -1237,7 +1230,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     e.preventDefault();
     var m = $("cm"), sel1 = isSel(c.key), items = [
       ["open", "Open"], ["tab", "Open in new tab"], ["win", "Open in new window"], ["site", "Open on " + c.src], null,
-      ["copy", "Copy link"], ["pick", sel1 ? "★ Unselect" : "☆ Select"]].concat(hasServer ? [["garage", "🛠 Garage"]] : []).concat(where === "grid" ? [["hide", "Hide"]] : []);
+      ["copy", "Copy link"], ["pick", sel1 ? "★ Unselect" : "☆ Select"]].concat(where === "grid" ? [["hide", "Hide"]] : []);
     m.innerHTML = items.map(function (i) { return i ? '<button data-m="' + i[0] + '">' + esc(i[1]) + '</button>' : "<hr>"; }).join("");
     m.hidden = false;
     var x = Math.min(e.clientX, innerWidth - m.offsetWidth - 6), y = Math.min(e.clientY, innerHeight - m.offsetHeight - 6);
@@ -1247,7 +1240,6 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       if (a === "open") { if (where === "sel" && location.hash === "#selected") return carWindow(c); return openCar(c); }
       if (a === "tab") return location.hash === "#selected" ? carWindow(c) : carTab(c, false);
       if (a === "win") return carWindow(c);
-      if (a === "garage") return garage(c);
       if (a === "site") return window.open(c.url, "_blank", "noopener");
       if (a === "copy") return navigator.clipboard.writeText(c.url).then(function () { toast("Copied"); });
       if (a === "pick") return selToggle(c, function () { draw(); if (!$("selp").hidden) selDraw(); });

@@ -3,7 +3,6 @@
 // Prints what it checks; screenshots go to /tmp/auto-*.png. Add a check here when you add a feature.
 const { chromium } = require("playwright"), fs = require("fs"), path = require("path");
 const WEB = path.join(__dirname, "..", "..", "web"), FAKE = path.join(__dirname, "fakedb.js");
-const GARAGE_PNG = "iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAL0lEQVR4nO3NIQEAMAgAsPMMGPpXICAVcJitwKKz3oV/sorFYrFYLBaLxWKxeGUALasBHaST/esAAAAASUVORK5CYII=";   // a plain red "car photo" for the Garage repaint check
 let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ") + name); if (!cond) bad++; };
 (async () => {
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1300, height: 900 } });
