@@ -18,7 +18,6 @@ Then read only the section you need (`sed -n 'A,Bp'`). Don't read whole files.
 | `web/auto/query.js` | Abroad = src "<site> <CC>" (`ABROAD_SITES`, SQL pattern `' (DE|AT|NL|BE)$'`). `AutoQuery`: `apply(qb, f)` turns a tab's filters into the Supabase query, `describe`, `landed` (import cost), `countryOf`, `REGIONS`. |
 | `web/auto/i18n.js` | Polish. Dictionary `D` (exact English text -> Polish) and regex list `R`. **Every new UI string needs an entry**; text is matched trimmed, per text node (MutationObserver translates live). |
 | `web/auto/privacy.js` | GDPR: `AutoPrivacy.text/specs/car` cut phone numbers, e-mails and seller/contact spec rows. Used by the crawler, the archive (`put`, one-time `privacyClean`), mirrored in SQL (`car_priv_text/specs` in `cars_before`, `car_privacy_batch`). Never store seller personal data. |
-| `web/hunter/` | Public Polish car-hunter offer page (+ regulamin, prywatnosc). Orders via RPC `hunter_order()` -> table `hunter_orders` (owner only); server pushes ntfy (`watchOrders`); page Settings > Client orders -> search tab; Selected > Client report (Polish, printable). Ordering stays off until `operator.js` has name + email. |
 | `web/auto/models.js` | Makes/models list for the picker. |
 | `web/db.js` | Supabase login + `getSetting/setSetting` (shared with Okazje). |
 | `server/server.mjs` | Home server: runs auto-checker.js in a sandbox (fetch bridge, hidden Chromium fallback on 403), `carVerdict` via claude CLI, self-update every 10 min. |

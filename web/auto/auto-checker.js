@@ -747,22 +747,6 @@
     }
   }
 
-  // car hunter: a new order from the offer page (web/hunter/) -> phone push (no client name or contact in the push; they are in Settings > Client orders)
-  var ordersAt = 0;
-  async function watchOrders() {
-    if (Date.now() - ordersAt < 10 * 60e3) return;
-    ordersAt = Date.now();
-    var r = await sb.from("hunter_orders").select("id,budget,body,makes").eq("notified", false).limit(20);
-    if (r.error || !r.data.length) return;
-    var topic = await window.DB.getSetting("ntfy").catch(function () { return null; });
-    for (var i = 0; i < r.data.length; i++) {
-      var o = r.data[i];
-      if (topic) await B.fetchText("https://ntfy.sh/", { method: "POST", headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ topic: topic, title: "New car hunt order", message: [o.budget ? "Budget " + o.budget.toLocaleString("pl-PL") + " zł" : "", o.body, o.makes].filter(Boolean).join(" · ") || "Open CheckerAuto > Settings > Client orders", tags: ["moneybag"], priority: 4 }) }).catch(function () {});
-      await sb.from("hunter_orders").update({ notified: true }).eq("id", o.id);
-    }
-  }
-
   // ---- Home server: every site crawls in its own lane at the same time, one page per ~20-28 s per site ----
   var LANE_GAP = 60000,   // 2026-12-12: was 20 s; the free database ran out of disk speed (logins timed out), so 3x fewer writes until it recovers
       lanes = {}, planCache = null, planAt = 0;
@@ -771,7 +755,6 @@
     fillDetails(planCache.tabs).catch(function (e) { B.log("CheckerAuto details queue: " + (e.message || e)); });
     fillGone().catch(function (e) { B.log("CheckerAuto still-listed queue: " + (e.message || e)); });
     watchSelected().catch(function (e) { B.log("CheckerAuto watch: " + (e.message || e)); });
-    watchOrders().catch(function () {});
     return planCache;
   }
   async function laneLoop(name) {
