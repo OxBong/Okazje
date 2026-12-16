@@ -603,31 +603,6 @@ drop index if exists cars_seen;
 create index concurrently if not exists cars_geo2 on cars (lat, lon) where lat is not null;
 drop index if exists cars_geo;
 
--- ---- car hunter orders: the public offer page (web/hunter/) sends them through hunter_order(); only the feed owner reads them ----
--- Holds the client's own contact data (given with consent for this order); deleted 180 days after the order.
-create table if not exists hunter_orders (
-  id bigint generated always as identity primary key, created timestamptz not null default now(),
-  name text not null, contact text not null, budget int, body text, makes text, year_from int, km_max int, fuel text, gearbox text,
-  place text, dist_km int, import boolean not null default false, must text, by_when text, notes text,
-  status text not null default 'new', notified boolean not null default false);
-alter table hunter_orders enable row level security;
-drop policy if exists feed_owner on hunter_orders;
-create policy feed_owner on hunter_orders for all to authenticated using (auth.uid() = (select owner from car_feed limit 1)) with check (auth.uid() = (select owner from car_feed limit 1));
-revoke all on hunter_orders from anon;
-grant select, update, delete on hunter_orders to authenticated;
-create or replace function hunter_order(o jsonb) returns json language plpgsql security definer set search_path = public as $$
-begin
-  if coalesce((o->>'consent')::boolean, false) is not true then raise exception 'consent needed'; end if;
-  if length(trim(coalesce(o->>'name', ''))) < 2 or length(trim(coalesce(o->>'contact', ''))) < 5 then raise exception 'name and contact needed'; end if;
-  if (select count(*) from hunter_orders where created > now() - interval '1 hour') >= 30 then raise exception 'too many orders right now, try again later'; end if;
-  delete from hunter_orders where created < now() - interval '180 days';
-  insert into hunter_orders (name, contact, budget, body, makes, year_from, km_max, fuel, gearbox, place, dist_km, import, must, by_when, notes)
-  values (left(trim(o->>'name'), 80), left(trim(o->>'contact'), 120),
-    case when o->>'budget' ~ '^\d{3,8}$' then (o->>'budget')::int end, left(o->>'body', 80), left(o->>'makes', 200),
-    case when o->>'year_from' ~ '^\d{4}$' then (o->>'year_from')::int end, case when o->>'km_max' ~ '^\d{3,7}$' then (o->>'km_max')::int end,
-    left(o->>'fuel', 60), left(o->>'gearbox', 30), left(o->>'place', 80), case when o->>'dist_km' ~ '^\d{1,4}$' then (o->>'dist_km')::int end,
-    coalesce((o->>'import')::boolean, false), left(o->>'must', 500), left(o->>'by_when', 80), left(o->>'notes', 1000));
-  return json_build_object('ok', true);
-end $$;
-revoke all on function hunter_order(jsonb) from public;
-grant execute on function hunter_order(jsonb) to anon, authenticated;
+-- car hunter orders (paid-app idea, paused 2026-12-16): removed; the table was never used (ordering was off)
+drop function if exists hunter_order(jsonb);
+drop table if exists hunter_orders;
