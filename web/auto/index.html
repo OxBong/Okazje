@@ -1455,7 +1455,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     $("selTable").innerHTML = h;
   }
   function openSelected() {
-    if (location.hash !== "#selected") { var w = window.open(location.href.split("#")[0] + "#selected", "checkerauto-selected"); if (w) return; }
+    if (location.hash !== "#selected") { var w = window.open(location.href.split("#")[0] + "#selected", "checkerauto-selected"); if (w) { try { w.focus(); } catch (e) {} return; } }
     selDraw(); $("selp").hidden = false;
   }
   $("selBtn").onclick = openSelected;
