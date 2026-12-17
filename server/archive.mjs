@@ -32,11 +32,13 @@ function listVals(v) {   // ["a","b"] or '("a","b")' or "(a,b)"
   if (cur !== "" || out.length) out.push(cur);
   return out.map((x) => x.trim());
 }
-const like = (v) => String(v).replace(/[%*]/g, "").toLowerCase();
+// titles are searched without accents ("citroën" = "citroen", "škoda" = "skoda"); "_" (any one letter) comes from the page for unusual letters
+const plain = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l");
+const like = (v) => "%" + plain(String(v).replace(/[%*]/g, "")) + "%";
 function inSql(c, vals, args, not) { if (!vals.length) return not ? "1" : "0"; args.push(...vals); return c + (not ? " not in (" : " in (") + vals.map(() => "?").join(",") + ")"; }
 function cond1(c, op, v, args, not) {   // one PostgREST condition
   const C = col(c);
-  if (op === "ilike") { args.push(like(v)); return "instr(" + C + ", ?) " + (not ? "= 0" : "> 0"); }
+  if (op === "ilike") { args.push(like(v)); return (not ? "coalesce(" + C + ", '') not like ?" : C + " like ?"); }
   if (op === "in") return inSql(C, listVals(v), args, not);
   if (op === "is") return C + (not ? " is not null" : " is null");
   const sym = { eq: "=", gte: ">=", lte: "<=", gt: ">", lt: "<" }[op]; if (!sym) throw new Error("unknown op " + op);
@@ -129,7 +131,7 @@ export async function openArchive(log) {
   const n = (v) => (v == null || v === "" || isNaN(+v) ? null : +v);
   function index(key, m) {
     const t = q.times.get(key); if (!t) return;
-    q.sIns.run(key, m.src || null, String(m.title || "").toLowerCase(), n(m.price), n(m.year), n(m.mileage), m.fuel || null, m.gearbox || null, n(m.power_hp), n(m.engine_cc),
+    q.sIns.run(key, m.src || null, plain(m.title), n(m.price), n(m.year), n(m.mileage), m.fuel || null, m.gearbox || null, n(m.power_hp), n(m.engine_cc),
       m.body || null, m.region || null, m.cond || null, Array.isArray(m.flags) && m.flags.length ? "x" : null, iso(t.first_seen), iso(t.last_seen),
       n(m.l100 ?? m.l100_listed), n(m.deal), n(m.lat), n(m.lon), m.price_at ? iso(ms(m.price_at)) : null, t.gone_at ? 1 : 0);
   }
@@ -192,16 +194,16 @@ export async function openArchive(log) {
     },
     // one-time: fill the search table from the cars already archived (in slices, so the crawler keeps running)
     async buildSearch() {
-      if (A.meta("search_v1")) return;
-      let after = A.meta("search_key") || "", done = 0;
+      if (A.meta("search_v2")) return;   // v2: titles without accents
+      let after = A.meta("search_key2") || "", done = 0;
       const page = db.prepare("select key, data from cars where key > ? order by key limit 2000");
       for (;;) {
         const rows = page.all(after); if (!rows.length) break;
         tx(() => rows.forEach((r) => { try { index(r.key, unpack(r.data)); } catch (e) {} }));
-        after = rows[rows.length - 1].key; A.setMeta("search_key", after); done += rows.length;
+        after = rows[rows.length - 1].key; A.setMeta("search_key2", after); done += rows.length;
         await new Promise((s) => setTimeout(s, 50));
       }
-      A.setMeta("search_v1", new Date().toISOString());
+      A.setMeta("search_v2", new Date().toISOString());
       log("archive: search table ready (" + done + " cars)");
     },
     // one-time: take seller phone numbers, e-mails and contact rows out of every stored copy and version (in slices)
@@ -236,7 +238,7 @@ export async function openArchive(log) {
         return r;
       } catch (e) { log("archive purge: " + e.message); return 0; }
     },
-    searchReady: () => !!A.meta("search_v1"),
+    searchReady: () => !!(A.meta("search_v2") || A.meta("search_v1")),   // old table keeps answering while v2 builds
     // a tab's filters, recorded from AutoQuery.apply in the page (gte/lte/eq/in/is/not/or calls), as SQL on the search table
     search(o) {
       const { where, args } = toSql(o.calls || []);

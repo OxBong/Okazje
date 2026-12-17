@@ -621,7 +621,15 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   // the first page of every search is kept for a few minutes: going back to a tab or filter shows it at once, then refreshes quietly
   var resCache = {}, srchCtl = null;
-  function cacheKey() { return (cur && cur.id) + "|" + $("sort").value + "|" + JSON.stringify(cur ? cur.f : {}) + "|" + CARS; }
+  function cacheKey() { return (cur && cur.id) + "|" + $("sort").value + "|" + JSON.stringify(cur ? tabF(cur) : {}) + "|" + CARS; }
+  // no make/model picked but the tab is named after one ("skoda rapid"): search for the name
+  function plain(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); }
+  function tabF(t) {
+    var f = (t && t.f) || {};
+    if (String(f.q || "").trim() || !t.name) return f;
+    var first = plain(t.name).split(/\s+/)[0], makes = Object.keys(window.AUTO_MODELS || {}).map(plain).concat(["vw", "mercedes", "merc", "alfa"]);
+    return makes.indexOf(first) >= 0 ? Object.assign({}, f, { q: plain(t.name) }) : f;
+  }
   var loading = false;
   function search(reset, tries) {
     var ck = cacheKey(), hit = reset && resCache[ck] && Date.now() - resCache[ck].at < 10 * 60e3 ? resCache[ck] : null;
@@ -631,7 +639,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }
     if (reset) { page = 0; cars = hit ? hit.cars.filter(function (c) { return !hidden[c.key]; }) : []; loading = !hit; if (srchCtl) srchCtl.abort(); srchCtl = window.AbortController ? new AbortController() : null; }
     var my = ++seq, so = $("sort").value, ctl = srchCtl;
-    var f = noFuel ? Object.assign({}, cur.f, { l100Max: null }) : cur.f;
+    var f = tabF(cur); if (noFuel) f = Object.assign({}, f, { l100Max: null });
     if (noMarket) f = Object.assign({}, f, { distKm: null, dealMax: null });
     var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed") + (noMarket ? "" : MARKET_COLS)), f);
     if (so === "fuel" && !noFuel) q = q.order("l100", { nullsFirst: false });

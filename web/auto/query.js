@@ -29,7 +29,7 @@
     return Math.round(12742 * Math.asin(Math.sqrt(x * x + Math.cos(a.lat * r) * Math.cos(b.lat * r) * y * y)));
   }
   var HOME_DEFAULT = { name: "Gdynia", lat: 54.5189, lon: 18.5319 };
-  function words(s) { return String(s || "").toLowerCase().split(/\s+/).map(function (w) { return w.replace(/[^0-9a-ząćęłńóśźż.\-]/g, ""); }).filter(Boolean); }
+  function words(s) { return String(s || "").toLowerCase().split(/\s+/).map(function (w) { return w.replace(/[^0-9a-ząćęłńóśźż.\-\u00c0-\u024f]/g, "").replace(/[^\x00-\x7fąćęłńóśźż]/g, "_"); }).filter(Boolean); }
   // f = { q: "toyota yaris, honda jazz", min, max, yearFrom, yearTo, kmMax, fuels: [], gearbox, regions: [], avoid: "anglik, uszkodzony", src: [] }
   function apply(qb, f, opt) {
     f = f || {};

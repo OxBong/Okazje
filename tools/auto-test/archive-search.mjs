@@ -18,6 +18,8 @@ A.write("seen", [
   car("d", { title: "Toyota Yaris", price: 15000, cond: "new", flags: ["x"] }),
   car("e", { title: "Mazda 2", price: 12000, src: "AutoScout24 DE" }),
   car("f", { title: "Mazda MX-5", price: 40000, last_seen: iso(9) }),
+  car("g", { title: "Citroën C3 1.2", price: 18000 }),
+  car("h", { title: "Škoda Rapid 1.0 TSI", price: 31000 }),
 ]);
 A.write("gone", { key: "c", why: "test" }); A.write("alive", { key: "c" });
 A.write("gone", { key: "a", why: "test" });
@@ -31,10 +33,12 @@ ok("new+used hides damaged (no condition = used)", keys({ q: "mazda", conds: ["n
 ok("red flags hidden unless asked", keys({ q: "yaris" }), []);
 ok("red flags shown when asked", keys({ q: "yaris", showFlagged: true }), ["d"]);
 ok("abroad", keys({ market: "abroad" }), ["e"]);
-ok("price range + sort", keys({ min: 14000, max: 60000, showFlagged: true }, "price"), ["d", "c", "b"]);
+ok("price range + sort", keys({ min: 14000, max: 60000, showFlagged: true }, "price"), ["d", "g", "c", "h", "b"]);
 ok("blocked chip", keys({ q: "mazda", not: { cond: ["damaged"] } }), ["c"]);
 ok("avoid word", keys({ q: "mazda", avoid: "cx-5" }), ["c"]);
 ok("count", A.search({ calls: rec({ q: "mazda" }) }).count, 2);
+ok("accents: citroën = citroen", [keys({ q: "citroen" }), keys({ q: "Citroën c3" })], [["g"], ["g"]]);
+ok("accents: skoda finds Škoda", keys({ q: "skoda rapid" }), ["h"]);
 ok("card fields", Object.keys(A.search({ calls: rec({ q: "cx-5" }) }).rows[0]).includes("title"), true);
 let bad = null; try { A.search({ calls: [["eq", "user_id; drop table cars", 1]] }); } catch (e) { bad = e.message; }
 ok("unknown column refused", /unknown column/.test(bad || ""), true);
