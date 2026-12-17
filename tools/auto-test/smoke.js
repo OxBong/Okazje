@@ -98,6 +98,8 @@ let bad = 0; const ok = (name, cond) => { console.log((cond ? "ok   " : "FAIL ")
   await pg.reload(); await pg.waitForTimeout(1500);
   ok("search answered by the home server archive", (await pg.locator(".car").count()) === 1 && /ARCHIVE MAZDA/.test(await pg.locator(".car").first().innerText())
     && /777/.test(await pg.locator("#count").textContent()) && arcCalls.some((c) => c[0] === "gte" && c[1] === "last_seen"));
+  await pg.fill("#fName", "Skoda Rapid"); await pg.waitForTimeout(1200);
+  ok("tab named after a car searches for it", JSON.stringify(arcCalls).includes("title.ilike.*skoda*,title.ilike.*rapid*"));
   ok("no page errors" + (errs.length ? ": " + errs.join(" | ") : ""), !errs.length);
   await b.close(); process.exit(bad ? 1 : 0);
 })();
