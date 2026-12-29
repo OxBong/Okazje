@@ -8,7 +8,8 @@
     "The car database is busy right now. Try Show more again in a minute.": "Baza aut jest teraz zajęta. Spróbuj „Pokaż więcej” za minutę.",
     "The car database is busy right now (it recalculates market prices every 6 hours). Press Refresh in a minute.": "Baza aut jest teraz zajęta (co 6 godzin przelicza ceny rynkowe). Naciśnij Odśwież za minutę.",
     "Abroad (import to Poland)": "Za granicą (import do Polski)", "Account": "Konto", "Add": "Dodaj", "Any": "Dowolna", "Any time": "Kiedykolwiek", "Any model": "Dowolny model",
-    "Also read cars abroad (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blocks robots, so it isn't used)": "Czytaj też auta z zagranicy (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blokuje roboty, więc go nie używamy)",
+    "Show cars from these countries (AutoScout24, Marktplaats, 2dehands, willhaben). All are always read, for better market prices": "Pokazuj auta z tych krajów (AutoScout24, Marktplaats, 2dehands, willhaben). Wszystkie są zawsze czytane, dla lepszych cen rynkowych",
+    "· hidden in results": "· ukryte w wynikach",
     "App": "Aplikacja", "Austria": "Austria", "Automatic": "Automat", "Automatic verdicts (for tabs with “Claude checks new matches” on)": "Automatyczne oceny (dla kart z włączonym „Claude sprawdza nowe auta”)",
     "Belgium": "Belgia", "Best price, mileage, year and power are in green. Click a car for everything about it. The Excel file has the photos, all the details, and cost columns (tax, insurance, fuel, first-year total) you can edit.":
       "Najlepsza cena, przebieg, rocznik i moc są na zielono. Kliknij auto, aby zobaczyć wszystko o nim. Plik Excel ma zdjęcia, wszystkie szczegóły i kolumny kosztów (podatek, ubezpieczenie, paliwo, suma za pierwszy rok) do edycji.",
@@ -99,7 +100,6 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
-    [/^Off: tick (Germany|Austria|Netherlands|Belgium) below to read it$/, function (m, c) { return "Wyłączone: zaznacz " + ({ Germany: "Niemcy", Austria: "Austria", Netherlands: "Holandia", Belgium: "Belgia" })[c] + " poniżej, by czytać"; }],
     [/^Couldn’t load more: (.+)$/, "Nie udało się wczytać więcej: $1"],
     [/^Short version \(the home server is off right now\)\. The full text is on (.+)\.$/, "Skrócona wersja (serwer domowy jest teraz wyłączony). Pełny tekst jest na $1."],
     [/^(\d{1,2}\.\d{1,2}\.\d{4}): ((?:mileage|title|description|photos|year|town|details|power|engine|fuel) .*)$/, function (m, d, t) { return d + ": " + t.replace(/^mileage →|, mileage →/g, function (x) { return x.replace("mileage", "przebieg"); }).replace(/^title →|, title →/g, function (x) { return x.replace("title", "tytuł"); })

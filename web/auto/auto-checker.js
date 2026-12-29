@@ -512,14 +512,14 @@
       var p = st.olx || (st.olx = { b: 0, off: 0 }); if (p.b >= bands.length) { p.b = 0; p.off = 0; p.laps = (p.laps || 0) + 1; }
       return olxPage(bands[p.b], p.off);
     } });
-    var abroadOn = Array.isArray(cfg.abroad) ? cfg.abroad : ["DE", "AT", "NL", "BE"];
+    var abroadOn = ["DE", "AT", "NL", "BE"];   // always read every country (market prices); Settings only hides them in the app (cfg.abroad)
     Object.keys(SITES).forEach(function (name) {
       if (SITES[name].cc && abroadOn.indexOf(SITES[name].cc) < 0) return;
       var lane = SITES[name].lane || name.toLowerCase();
       steps.push({ s: name, lane: lane, run: function () { return sitePage(name, 1); } });
       steps.push({ s: name, lane: lane, back: name, run: function () { var p = st.pg || (st.pg = {}); p[name] = p[name] || 2; return sitePage(name, p[name]); } });
     });
-    (Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(AS_CY)).filter(function (cc) { return AS_CY[cc]; }).forEach(function (cc) {
+    Object.keys(AS_CY).filter(function (cc) { return AS_CY[cc]; }).forEach(function (cc) {
       var name = "AutoScout24 " + cc;
       steps.push({ s: name, lane: "autoscout24", run: function () { return abroadPage(cc, null, 1); } });
       steps.push({ s: name, lane: "autoscout24", back: "ab:" + cc, run: function () {

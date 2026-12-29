@@ -350,7 +350,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       <div class="srcs" id="srcs"></div>
       <div class="hint" id="memInfo"></div>
       <label class="f s6"><span class="lab">Only keep cars up to (zł)</span><input id="cMax" type="number" inputmode="numeric" placeholder="100000 or your highest tab price"></label>
-      <div class="f s6"><span class="lab">Also read cars abroad (AutoScout24, Marktplaats, 2dehands, willhaben; mobile.de blocks robots, so it isn't used)</span><div class="checks" id="cAbroad">
+      <div class="f s6"><span class="lab">Show cars from these countries (AutoScout24, Marktplaats, 2dehands, willhaben). All are always read, for better market prices</span><div class="checks" id="cAbroad">
         <label><input type="checkbox" value="DE">🇩🇪 Germany</label><label><input type="checkbox" value="AT">🇦🇹 Austria</label><label><input type="checkbox" value="NL">🇳🇱 Netherlands</label><label><input type="checkbox" value="BE">🇧🇪 Belgium</label></div></div>
       <label class="f s6"><span class="lab">Extra search links (any car site, one per line)</span><textarea id="cLinks" placeholder="https://autoplac.pl/oferty/samochody-osobowe/…"></textarea></label>
       <div class="acts"><button class="btn primary small" id="cSave">Save</button></div>
@@ -604,6 +604,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   try { home = JSON.parse(localStorage.autoHome || "null") || home; } catch (e) {}
   function distHint() { $("distHint").textContent = "Distance from " + home.name + " (change it in Settings). With a distance set, cars whose site gives no town are hidden."; }
   var CARS = "cars";   // other accounts read the shared feed (view cars_shared) of the account with the home server
+  var abroadShow = null;   // settings "autoCrawlCfg".abroad: countries whose cars show in results (the server reads all)
   var impCfg = null;   // settings "autoImport": transport per country + import fees
   function fp(c) { return [String(c.title || "").toLowerCase().replace(/[^a-z0-9]/g, ""), c.price, c.year, c.mileage].join("|"); }
   var SLOW = /statement timeout|canceling statement|timed out|57014/i;
@@ -621,7 +622,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   }
   // the first page of every search is kept for a few minutes: going back to a tab or filter shows it at once, then refreshes quietly
   var resCache = {}, srchCtl = null;
-  function cacheKey() { return (cur && cur.id) + "|" + $("sort").value + "|" + JSON.stringify(cur ? tabF(cur) : {}) + "|" + CARS; }
+  function cacheKey() { return (cur && cur.id) + "|" + $("sort").value + "|" + JSON.stringify(cur ? tabF(cur) : {}) + "|" + JSON.stringify(abroadShow) + "|" + CARS; }
   // no make/model picked but the tab is named after one ("skoda rapid"): search for the name
   function plain(x) { return String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim(); }
   function tabF(t) {
@@ -639,7 +640,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     }
     if (reset) { page = 0; cars = hit ? hit.cars.filter(function (c) { return !hidden[c.key]; }) : []; loading = !hit; if (srchCtl) srchCtl.abort(); srchCtl = window.AbortController ? new AbortController() : null; }
     var my = ++seq, so = $("sort").value, ctl = srchCtl;
-    var f = tabF(cur); if (noFuel) f = Object.assign({}, f, { l100Max: null });
+    var f = Object.assign({}, tabF(cur), { abroadOn: abroadShow }); if (noFuel) f = Object.assign({}, f, { l100Max: null });
     if (noMarket) f = Object.assign({}, f, { distKm: null, dealMax: null });
     var q = Q.apply(sb.from(CARS).select(LIST_COLS + (oldDb ? "" : ",price_was,price_at") + (noFuel ? "" : ",l100,l100_listed") + (noMarket ? "" : MARKET_COLS)), f);
     if (so === "fuel" && !noFuel) q = q.order("l100", { nullsFirst: false });
@@ -1308,9 +1309,8 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
       $("checkBtn").hidden = CARS === "cars_shared";
       var src = (crawl && crawl.src) || {}, cfg0 = r[1] || {}, abOn = Array.isArray(cfg0.abroad) ? cfg0.abroad : Object.keys(Q.ABROAD);
       $("srcs").innerHTML = Object.keys(src).map(function (k) { var x = src[k], cc = Q.countryOf(k);
-        if (cc && abOn.indexOf(cc) < 0) return '<div><span>' + esc(k) + '</span><span class="bad">Off: tick ' + esc(Q.ABROAD[cc]) + ' below to read it</span></div>';
         return '<div><span>' + esc(k) + '</span><span class="' + (x.error && (!x.ok || x.failed > x.ok) ? "bad" : "ok") + '">' + (x.error && (!x.ok || x.failed > x.ok) ? esc(x.error) : x.read.toLocaleString("pl-PL") + " read, " + x.added.toLocaleString("pl-PL") + " added" +
-        (x.laps ? '<b title="' + esc(new Date(x.lapAt).toLocaleString("pl-PL")) + '"> · ' + (x.laps > 1 ? "all read " + x.laps + "×" : "all read ✓") + '</b>' : "")) + '</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
+        (x.laps ? '<b title="' + esc(new Date(x.lapAt).toLocaleString("pl-PL")) + '"> · ' + (x.laps > 1 ? "all read " + x.laps + "×" : "all read ✓") + '</b>' : "") + (cc && abOn.indexOf(cc) < 0 ? '<i> · hidden in results</i>' : "")) + '</span></div>'; }).join("") || '<div>Nothing read yet.</div>';
       if (crawl && crawl.vday === new Date().toISOString().slice(0, 10)) $("clInfo").textContent = "Verdicts today: " + crawl.vn + ". Claude runs on your home server with your Claude account.";
       var cfg = r[1] || {}; if (document.activeElement !== $("cMax")) $("cMax").value = cfg.maxPrice || ""; if (document.activeElement !== $("cLinks")) $("cLinks").value = cfg.links || "";
       var ab = Array.isArray(cfg.abroad) ? cfg.abroad : Object.keys(Q.ABROAD); $("cAbroad").querySelectorAll("input").forEach(function (i) { i.checked = ab.indexOf(i.value) >= 0; });
@@ -1348,7 +1348,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
   $("setClose").onclick = function () { $("setp").hidden = true; };
   $("cSave").onclick = function () {
     var ab = [].map.call($("cAbroad").querySelectorAll("input:checked"), function (i) { return i.value; });
-    DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim(), abroad: ab }).then(function () { toast("Saved"); });
+    DB.setSetting("autoCrawlCfg", { maxPrice: n("cMax"), links: $("cLinks").value.trim(), abroad: ab }).then(function () { toast("Saved"); if (JSON.stringify(ab) !== JSON.stringify(abroadShow)) { abroadShow = ab; if (cur && !cur.car) search(true); } });
   };
   $("iSave").onclick = function () {
     impCfg = { DE: n("iDE") || 0, AT: n("iAT") || 0, NL: n("iNL") || 0, BE: n("iBE") || 0, fees: n("iFees") || 0 };
@@ -1581,6 +1581,7 @@ details pre { white-space: pre-wrap; font-family: var(--f); margin: 8px 0 0; col
     status(); setInterval(status, 60e3);
     selBadge();
     DB.getSetting("autoImport").then(function (v) { if (v) { impCfg = v; draw(); } });
+    DB.getSetting("autoCrawlCfg").then(function (v) { var a = v && Array.isArray(v.abroad) ? v.abroad : null; if (JSON.stringify(a) !== JSON.stringify(abroadShow)) { abroadShow = a; if (cur && !cur.car) search(true); } }).catch(function () {});
     DB.getSetting("autoHidden").then(function (v) { if (Array.isArray(v)) { hidden = {}; v.forEach(function (k) { hidden[k] = 1; }); localStorage.autoHidden = JSON.stringify(hidden); } });
     DB.getSetting("autoSelected").then(function (v) { if (Array.isArray(v)) { sel = v; localStorage.autoSel = JSON.stringify(sel); selBadge(); draw(); if (!$("selp").hidden) selDraw(); } });
     if (location.hash === "#selected") { document.title = "CheckerAuto · Selected"; selDraw(); $("selp").hidden = false; }
