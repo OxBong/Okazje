@@ -77,9 +77,13 @@
     if (no.cond && no.cond.length) qb = no.cond.indexOf("used") >= 0 ? qb.not("cond", "is", null).not("cond", "in", qv(no.cond)) : qb.or("cond.is.null,cond.not.in." + qv(no.cond));
     if (!f.showFlagged) qb = qb.is("flags", null);   // red-flagged cars only when asked (the page also hides its own computed flags)
     var mk = f.market || "pl";   // pl (default) / abroad / all / one country code
-    if (mk === "abroad") qb = qb.in("src", ABROAD_SRC);
+    // f.abroadOn = countries shown (Settings); the server reads all of them anyway, for market prices. A country picked by name always shows.
+    var on = Array.isArray(f.abroadOn) ? f.abroadOn : Object.keys(ABROAD), onSrc = [].concat.apply([], on.filter(function (c) { return ABROAD_SITES[c]; }).map(function (c) { return ABROAD_SITES[c]; }));
+    var offSrc = ABROAD_SRC.filter(function (x) { return onSrc.indexOf(x) < 0; });
+    if (mk === "abroad") qb = qb.in("src", onSrc.length ? onSrc : ["-"]);
     else if (ABROAD[mk]) qb = qb.in("src", ABROAD_SITES[mk]);
-    else if (mk !== "all") qb = qb.not("src", "in", "(" + ABROAD_SRC.map(function (x) { return '"' + x + '"'; }).join(",") + ")");
+    else if (mk === "all") { if (offSrc.length) qb = qb.not("src", "in", "(" + offSrc.map(function (x) { return '"' + x + '"'; }).join(",") + ")"); }
+    else qb = qb.not("src", "in", "(" + ABROAD_SRC.map(function (x) { return '"' + x + '"'; }).join(",") + ")");
     if (opt && opt.since) qb = qb.gte("first_seen", opt.since);
     return qb;
   }
