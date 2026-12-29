@@ -25,7 +25,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { (ctxP ? ctxP.th
 const NOTE = [];   // recent important log lines -> setting "autoServer" (so problems can be seen without SSH; links blanked)
 const log = (m) => {
   const t = new Date().toISOString().slice(0, 19); console.log(t, m);
-  if (/tunnel|updat|archive|error|fail|started|stopp/i.test(String(m))) { NOTE.push(t + " " + String(m).replace(/https:\/\/[^\s]+/g, "<link>").slice(0, 200)); if (NOTE.length > 20) NOTE.shift(); }
+  if (/tunnel|updat|archive|error|fail|started|stopp|crawlers running|hidden browser/i.test(String(m))) { NOTE.push(t + " " + String(m).replace(/https:\/\/[^\s]+/g, "<link>").slice(0, 200)); if (NOTE.length > 20) NOTE.shift(); }
 };
 
 // ---- hidden browser (one shared Chromium profile so cookies persist) ----

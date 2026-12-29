@@ -761,10 +761,12 @@
     var L = lanes[name];
     for (;;) {
       var gap = name === "links" ? 10 * 60e3 : LANE_GAP + Math.random() * 8000;
+      var hb = (st.laneAt = st.laneAt || {})[name] = { at: nowIso(), doing: "plan" };   // heartbeat: a lane stuck on one thing shows here (autoCrawl.laneAt)
       try {
         if (!window.DB.uid) { await sleep(30e3); continue; }
         var pl = await currentPlan(), steps = pl.steps.filter(function (s) { return s.lane === name; });
         var newest = steps.filter(function (s) { return !s.back; }), back = steps.filter(function (s) { return s.back; });
+        hb.doing = "steps " + steps.length + (goneQ[name] ? " gone " + goneQ[name].length : "") + (detQ[name] ? " det " + detQ[name].length : "");
         if (st.pause[name] && new Date(st.pause[name]) > Date.now()) { L.rush = false; await sleep(60e3); continue; }
         if (st.pause[name]) delete st.pause[name];
         if (!steps.length) { L.rush = false; await sleep(5 * 60e3); continue; }
@@ -772,14 +774,16 @@
           for (var i = 0; i < newest.length; i++) { await runStep(newest[i]); if (i < newest.length - 1) await sleep(gap); }
           L.rush = false;
         } else if (goneQ[name] && goneQ[name].length && (goneQ[name][0]._sel || (L.g = (L.g || 0) + 1) % 4 === 0)) {
-          await goneStep(name);                     // every 4th turn (Selected cars first): is an old listing still there?
+          hb.doing = "gone"; await goneStep(name);  // every 4th turn (Selected cars first): is an old listing still there?
         } else if (detQ[name] && detQ[name].length && (detQ[name][0]._want || (L.flip = !L.flip))) {
-          await detailStep(name);                   // every other turn (every turn for cars someone is looking at): one full listing, same pace
+          hb.doing = "details"; await detailStep(name);   // every other turn (every turn for cars someone is looking at): one full listing, same pace
         } else {
           var t = L.turn = (L.turn || 0) + 1;      // newest listings every 3rd page, the rest walks the backlog
-          await runStep(t % 3 === 1 || !back.length ? newest[Math.floor(t / 3) % newest.length] : back[t % back.length]);
+          var js = t % 3 === 1 || !back.length ? newest[Math.floor(t / 3) % newest.length] : back[t % back.length];
+          hb.doing = "page " + js.s; await runStep(js);
         }
-      } catch (e) { B.log("CheckerAuto lane " + name + ": " + (e.message || e)); }
+      } catch (e) { hb.err = String(e.message || e).slice(0, 120); B.log("CheckerAuto lane " + name + " error: " + (e.message || e)); }
+      hb.done = nowIso();
       await sleep(gap);
     }
   }
