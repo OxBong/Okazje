@@ -99,6 +99,7 @@
     "A terminal opened: log in there, then come back.": "Otworzył się terminal: zaloguj się tam i wróć tutaj."
   });
   var R = [
+    [/^Off: tick (Germany|Austria|Netherlands|Belgium) below to read it$/, function (m, c) { return "Wyłączone: zaznacz " + ({ Germany: "Niemcy", Austria: "Austria", Netherlands: "Holandia", Belgium: "Belgia" })[c] + " poniżej, by czytać"; }],
     [/^Couldn’t load more: (.+)$/, "Nie udało się wczytać więcej: $1"],
     [/^Short version \(the home server is off right now\)\. The full text is on (.+)\.$/, "Skrócona wersja (serwer domowy jest teraz wyłączony). Pełny tekst jest na $1."],
     [/^(\d{1,2}\.\d{1,2}\.\d{4}): ((?:mileage|title|description|photos|year|town|details|power|engine|fuel) .*)$/, function (m, d, t) { return d + ": " + t.replace(/^mileage →|, mileage →/g, function (x) { return x.replace("mileage", "przebieg"); }).replace(/^title →|, title →/g, function (x) { return x.replace("title", "tytuł"); })
